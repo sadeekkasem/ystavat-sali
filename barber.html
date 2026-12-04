@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#14161F">
+<title>طابور الحلاق الرقمي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly, no-nonsense shop tool for busy barbers
+   IDEA: the paper ticket roll at the door, plus the barber pole
+   PICTURE: the working queue itself: big ticket numbers, one card per chair
+   COLOUR and TYPE: white/ink ground, barber-pole red accent, pole blue support; Cairo + IBM Plex Sans Arabic
+   LAYOUT: modest title, three-screen switcher, the live tool fills the page */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f8,#0f1117);--card:light-dark(#fff,#181b24);--ink:light-dark(#14161f,#eef0f6);--mut:light-dark(#596070,#9aa1b2);--line:light-dark(#e1e4eb,#2b303d);--red:light-dark(#d7263d,#ff5a6d);--blue:light-dark(#1f4fd1,#86a3ff);--soft:light-dark(#fdecee,#3a1b21);--bsoft:light-dark(#e9efff,#1b2547);--ok:light-dark(#17784a,#5bd896)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Cairo,"IBM Plex Sans Arabic",sans-serif;margin:0;line-height:1.15}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.mut{color:var(--mut)}.sm{font-size:14px}
+[hidden]{display:none!important}
+body[data-lock] .hd,body[data-lock] .demo,body[data-lock] .cgrid>div:last-child{display:none}
+body[data-lock] main.wrap{padding:0 0 24px;max-width:none}
+body[data-lock=customer] .cgrid{display:block}
+body[data-lock=customer] .phone{border:0;border-radius:0;min-height:100vh;max-width:520px;margin:0 auto;padding-top:14px}
+body[data-lock=barber] main.wrap,body[data-lock=accounts] main.wrap,body[data-lock=me] main.wrap,body[data-lock=branches] main.wrap,body[data-lock=settings] main.wrap,body[data-lock=screen] main.wrap{padding:16px max(3vw,12px)}
+body[data-lock=screen] .tv{min-height:calc(100vh - 42px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.pole{height:10px;background:repeating-linear-gradient(-45deg,#d7263d 0 14px,#fff 14px 28px,#1f4fd1 28px 42px,#fff 42px 56px)}
+.hd{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;padding:22px 0 10px}
+.hd h1{font-size:clamp(28px,4vw,40px);text-wrap:balance}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.tabs a{min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:10px;text-decoration:none;color:var(--ink);font-weight:600}
+.tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.demo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 20px}
+</style>
+<div class="pole"></div>
+<style>
+.inst{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:8px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
+.inst button{min-height:40px;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.ihelp{max-width:560px;margin:10px auto 0;position:relative}
+.ihelp ol{margin:8px 0 0;padding-inline-start:22px}.ihelp li{margin:4px 0}
+</style>
+<div class="inst" id="inst"><select id="br-sel" aria-label="الفرع" style="min-height:40px;width:auto;max-width:60vw;font-size:14px" hidden></select><button id="inst-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>ثبّت التطبيق</button></div>
+<div class="wrap"><div class="card ihelp" id="inst-help" hidden role="dialog" aria-labelledby="inst-t">
+  <h3 id="inst-t" style="font-size:18px">تثبيت التطبيق على جهازك</h3>
+  <div id="inst-body"></div>
+  <button type="button" id="inst-close" style="margin-top:12px">حسناً</button>
+</div></div>
+<div class="wrap">
+  <div class="hd">
+    <div><h1 style="display:flex;gap:12px;align-items:center"><img id="h-logo" alt="" hidden style="width:48px;height:48px;border-radius:12px;object-fit:cover"><span id="h-name">صالونك</span></h1>
+    <p class="mut" style="margin:6px 0 0">نموذج تجريبي. افتح الشاشات في تبويبات مختلفة وسترى التحديث الفوري بينها.</p></div>
+    <nav class="tabs" aria-label="الشاشات"><a href="#customer">صفحة العميل</a><a href="#barber">شاشة الحلاق</a><a href="#screen">شاشة الصالون</a><a href="#accounts">المحاسبة</a><a href="#settings">الإعدادات</a><a href="#me">حسابي (الحلاق)</a><a href="#branches">الفروع</a></nav>
+  </div>
+  <div class="demo sm mut"><span>أدوات التجربة:</span><button id="adv">قدّم الوقت 5 دقائق</button><button id="reset">أعد البيانات التجريبية</button><button id="wipe">أفرغ كل البيانات</button><span id="clock"></span><span>· الأسماء والأرقام بيانات تجريبية</span></div>
+</div>
+
+<main class="wrap" style="padding-bottom:48px">
+<style>
+.cgrid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px;align-items:start}
+.phone{border:10px solid var(--ink);border-radius:34px;background:var(--card);padding:18px 16px 22px;min-height:620px}
+.shop{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+.lang{display:flex;gap:4px}.lang button{min-height:36px;padding:0 10px;font-size:14px}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stat{display:flex;gap:10px;margin-bottom:16px}.stat div{flex:1;background:var(--bsoft);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font:800 26px/1.1 Cairo,sans-serif;color:var(--blue)}
+.fld{display:grid;gap:6px;margin-bottom:12px;font-weight:500}
+.ticket{border:2px dashed var(--line);border-radius:18px;padding:20px;text-align:center;background:var(--bg)}
+.ticket .num{font-size:88px;color:var(--red);font-weight:800}
+.near{background:var(--red);color:#fff;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-weight:600;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.78}}
+.go{background:var(--ok);color:#fff;border-radius:14px;padding:18px;font-weight:600}
+.row2{display:flex;gap:8px;margin-top:14px}.row2 button{flex:1}
+.how{display:grid;gap:12px;margin:14px 0 0;padding:0;list-style:none;counter-reset:s}
+.how li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;counter-increment:s}
+.how li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--red);font-weight:800}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:14px}
+.seg button{border:0;min-height:44px;background:transparent}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lbl{font-weight:600;margin:0 0 8px}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;scroll-snap-type:x mandatory}
+.days button{flex:none;width:64px;min-height:68px;padding:6px 0;display:grid;place-items:center;line-height:1.2;scroll-snap-align:start}
+.days b{font:800 22px Cairo,sans-serif}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:16px}
+.slots button{padding:0;font-size:15px}
+.days button[aria-pressed=true],.slots button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.slots button:disabled,.days button:disabled{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+.bars{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;scroll-snap-type:x mandatory}
+.bars button{flex:none;width:78px;min-height:84px;padding:8px 4px;display:grid;justify-items:center;align-content:center;gap:6px;font-size:13px;font-weight:600;scroll-snap-align:start}
+.bars .av{width:38px;height:38px;border-radius:50%;background:var(--bsoft);color:var(--blue);display:grid;place-items:center;font:800 16px Cairo,sans-serif}
+.bars .nm{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.bars button[aria-pressed=true]{border:2px solid var(--red);background:var(--soft)}.bars button[aria-pressed=true] .av{background:var(--red);color:#fff}
+.slots button{min-height:48px;line-height:1.1}.slots small{display:block;font-size:11px;font-weight:600}
+.slots button.bk{background:var(--soft);color:var(--red);border-color:transparent;opacity:1;text-decoration:none}
+.chosen{background:var(--soft);color:var(--red);border-radius:12px;padding:10px 12px;font-weight:600;margin-bottom:12px}
+@media(max-width:760px){.cgrid{grid-template-columns:minmax(0,1fr)}.phone{border-width:6px}}
+</style>
+<section id="v-customer" class="view">
+  <div class="cgrid">
+    <div class="phone" aria-label="صفحة العميل على الجوال">
+      <div class="shop"><div style="display:flex;gap:10px;align-items:center"><img id="c-logo" alt="" hidden style="width:44px;height:44px;border-radius:12px;object-fit:cover"><div><h2 style="font-size:20px" id="c-shop">صالون الأصدقاء</h2><div class="sm mut" id="c-addr"></div></div></div>
+        <div class="lang"><button data-a="lang" data-v="ar">عربي</button><button data-a="lang" data-v="fi">Suomi</button><button data-a="lang" data-v="en">EN</button></div></div>
+      <p class="sm" id="c-wel" style="margin:0 0 12px" hidden></p>
+      <div class="seg" id="c-mode"></div>
+      <div class="stat" id="c-stat"></div>
+      <div id="c-alt"></div>
+      <div id="c-appt"></div>
+      <form id="c-form"></form>
+      <div id="c-ticket"></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2 style="font-size:24px">ما يراه العميل بعد مسح رمز QR</h2>
+        <p class="mut" style="margin:6px 0 0">لا تطبيق يُحمَّل. الرابط يفتح هذه الصفحة في متصفح الجوال مباشرة.</p>
+        <ol class="how">
+          <li><span>يكتب اسمه ويختار الخدمة والحلاق، أو "أي حلاق متاح".</span></li>
+          <li><span>يحصل على رقم، ويرى ترتيبه ووقت الانتظار المتوقع.</span></li>
+          <li><span>يغادر ويعود عند التنبيه: "تبقّى عميلان، ارجع الآن".</span></li>
+          <li><span>إن تأخر، يؤجل نفسه دوراً واحداً بدل أن يضيع دوره.</span></li>
+        </ol>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3 style="font-size:18px">جرّب الآن</h3>
+        <p class="mut sm" style="margin:6px 0 0">انضم للطابور من الجوال على اليمين، ثم افتح "شاشة الحلاق" واضغط "التالي" عدة مرات، أو قدّم الوقت، وراقب كيف يتغير رقمك وتنبيهك.</p>
+        <p style="margin:14px 0 8px;font-weight:600">العميل وصل إلى الصفحة عن طريق:</p>
+        <div class="lang" style="flex-wrap:wrap"><button data-a="src" data-v="shop" style="min-height:44px">مسح QR داخل الصالون</button><button data-a="src" data-v="remote" style="min-height:44px">رابط من البيت (إنستغرام، خرائط جوجل)</button></div>
+        <p class="mut sm" style="margin:8px 0 0">غيّر طريقة الحجز المسموحة من "شاشة الحلاق"، ثم جرّب الحجز من البيت.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.chairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-bottom:18px}
+.chair.off{opacity:.6}
+.chair .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--bsoft);color:var(--blue);font-weight:600;min-height:32px;border:0}
+.pill.on{background:light-dark(#e3f5ea,#163626);color:var(--ok)}
+.now{display:flex;gap:14px;align-items:center;margin:14px 0;min-height:76px}
+.now .num{font-size:52px;color:var(--red);font-weight:800}
+.bgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+.ql{list-style:none;margin:12px 0 0;padding:0}
+.ql li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ql .num{font-size:24px;font-weight:800;color:var(--blue);text-align:center}
+.ql .acts{display:flex;gap:4px}.ql .acts button{min-width:40px;padding:0 8px}
+.eta{white-space:nowrap;font-weight:600}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.kv b{white-space:nowrap}
+.bar{height:8px;border-radius:4px;background:var(--bsoft);margin-top:4px}.bar i{display:block;height:100%;border-radius:4px;background:var(--blue)}
+.log{max-height:220px;overflow:auto;margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.log li{padding:7px 0;border-top:1px solid var(--line)}
+.opt{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.opt input{width:20px;min-height:20px;height:20px;margin:3px 0 0;accent-color:var(--red)}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--red);font-weight:600;white-space:nowrap}
+.note{background:var(--bsoft);border-radius:14px;padding:16px;font-weight:500}
+.wa{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;background:light-dark(#e3f6ea,#123522);color:light-dark(#0f6b3a,#7be3a8);font-size:13px;font-weight:600;text-decoration:none;margin-inline-start:6px;white-space:nowrap}
+.tm{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,1.6fr) auto;gap:12px;align-items:end;padding:14px 0;border-top:1px solid var(--line)}
+.tm .fld{margin:0}.tmn{font-size:14px;align-self:center}
+.split{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--bsoft);margin-top:6px}
+.split i{display:block;height:100%}.split .sb{background:var(--blue)}.split .ss{background:var(--red)}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:5px;background:var(--blue)}.key span.s::before{background:var(--red)}
+@media(max-width:860px){.tm{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tmn{grid-column:1/-1}}
+@media(max-width:860px){.bgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="v-barber" class="view" hidden>
+  <div class="chairs" id="b-chairs"></div>
+  <style>.ev{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;margin:1px;white-space:nowrap}.ev.ap{background:var(--bsoft);color:var(--blue)}.ev.q{border:1px dashed var(--line);color:var(--mut)}.ev.sv{background:var(--soft);color:var(--red);font-weight:600}.ev.ct{opacity:.45}#b-day td,#b-day th{vertical-align:top;min-width:120px}#b-day tr.nowr td{background:var(--soft)}</style>
+  <div class="card" style="margin-bottom:18px"><h2 style="font-size:22px">جدول اليوم</h2><p class="mut sm" style="margin:4px 0 0">لكل حلاق: <span class="ev sv">على الكرسي</span> <span class="ev ap">موعد</span> <span class="ev q">من الطابور (متوقع)</span></p><div class="scroll"><table class="t" id="b-day"></table></div></div>
+  <div class="bgrid">
+    <div class="card"><h2 style="font-size:22px">قائمة الانتظار</h2><p class="mut sm" style="margin:4px 0 0" id="b-sum"></p><ul class="ql" id="b-queue"></ul></div>
+    <div style="display:grid;gap:18px">
+      <div class="card"><h3 style="font-size:18px">المواعيد</h3><p class="mut sm" style="margin:4px 0 0">يدخل الموعد الطابور تلقائياً قبل وقته بعشر دقائق. أزرار واتساب تفتح رسالة جاهزة بلغة العميل، ترسلها بضغطة.</p><ul class="log" id="b-appts"></ul></div>
+      <form class="card" id="w-form"><h3 style="font-size:18px;margin-bottom:12px">إضافة زبون دخل بدون جوال</h3>
+        <label class="fld">الاسم (اختياري)<input id="w-name" autocomplete="off"></label>
+        <label class="fld">الخدمة<select id="w-sv"></select></label>
+        <label class="fld">الحلاق<select id="w-bar"></select></label>
+        <button class="pri" style="width:100%">أضف إلى الطابور</button></form>
+      <div class="card"><h3 style="font-size:18px">حساب اليوم</h3><div id="b-stats" style="margin-top:8px"></div><button id="closeday" class="pri" style="width:100%;margin-top:14px">إغلاق اليوم وحفظ الحساب</button><p class="mut sm" style="margin:6px 0 0">يحفظ أرقام اليوم في السجل ويصفّر العدادات. من في الانتظار يبقى.</p><div id="b-hist" style="margin-top:10px"></div></div>
+      <div class="card"><h3 style="font-size:18px">الرسائل المرسلة للعملاء</h3><p class="mut sm" style="margin:4px 0 0">في هذا النموذج لا تُرسل رسائل حقيقية.</p><ul class="log" id="b-log"></ul></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tv{background:#0d0f16;color:#f3f4f8;border-radius:22px;padding:clamp(18px,3vw,36px);display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px}
+.tv h2{color:#9aa3b8;font-size:18px;font-weight:600}
+.tvnow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;margin:12px 0 26px}
+.tvnow>div{background:#181c28;border-radius:16px;padding:16px;border-top:6px solid #d7263d}
+.tvnow .num{font-size:clamp(56px,8vw,96px);font-weight:800;color:#fff}
+.tvnext{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.tvnext span{font:800 32px/1 Cairo,sans-serif;background:#1f4fd1;color:#fff;border-radius:12px;padding:12px 18px}
+.qr{background:#fff;border-radius:16px;padding:14px;text-align:center;color:#14161f}
+.qr svg{width:100%;height:auto;display:block}
+@media(max-width:700px){.tv{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}}
+</style>
+<section id="v-screen" class="view" hidden>
+  <div class="tv">
+    <div><div style="display:flex;gap:14px;align-items:center;margin-bottom:20px"><img id="s-logo2" alt="" hidden style="width:60px;height:60px;border-radius:14px;object-fit:cover"><span id="s-name2" style="font:800 clamp(26px,3vw,38px) Cairo,sans-serif;color:#fff"></span></div><h2>الآن على الكراسي</h2><div class="tvnow" id="s-now"></div><h2>التالي في الطابور</h2><div class="tvnext" id="s-next"></div></div>
+    <div><div class="qr"><svg viewBox="0 0 21 21" id="s-qr" aria-hidden="true"></svg><p style="margin:10px 0 0;font-weight:600">امسح للانضمام</p><p class="sm" style="margin:2px 0 0;color:#596070">شكل توضيحي لمكان الرمز</p></div>
+    <p style="font-size:20px;margin:18px 0 0">الانتظار الآن<br><b style="font:800 44px/1.1 Cairo,sans-serif" id="s-wait"></b></p></div>
+  </div>
+</section>
+
+<style>
+.sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.f2 .fld{margin:0}.f2 .full{grid-column:1/-1}
+.hrs{display:grid;grid-template-columns:86px minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.hrs label{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}.hrs input[type=checkbox]{width:20px;min-height:20px;height:20px;accent-color:var(--red)}
+.svr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.2fr) 70px 70px auto;gap:8px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}.svr .fld{margin:0;font-size:13px}
+.prog{height:10px;border-radius:5px;background:var(--bsoft);overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;background:var(--ok);transition:width .3s}
+@media(max-width:900px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.f2{grid-template-columns:minmax(0,1fr)}.svr{grid-template-columns:repeat(2,minmax(0,1fr))}.hrs{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr)}.hrs label{grid-column:2/-1}}
+</style>
+<section id="v-settings" class="view" hidden>
+  <div class="card" style="margin-bottom:18px"><h2 style="font-size:24px">إعداد صالونك</h2>
+    <p class="mut" style="margin:4px 0 0">املأ هذه البيانات مرة واحدة. تظهر تلقائياً في صفحة الحجز للعملاء وفي التقرير الأسبوعي للمحاسب، وتستطيع تعديلها في أي وقت.</p>
+    <div class="prog"><i id="s-prog"></i></div><p id="s-progt" class="sm mut" style="margin:6px 0 0"></p></div>
+  <div class="sgrid">
+    <div style="display:grid;gap:18px">
+      <form class="card" id="s-shop"><h3 style="font-size:18px">بيانات المحل</h3>
+        <div class="f2">
+          <label class="fld">اسم المحل<input data-s="name" autocomplete="organization"></label>
+          <label class="fld">اسم صاحب المحل<input data-s="owner" autocomplete="name"></label>
+          <label class="fld">العنوان<input data-s="addr" autocomplete="street-address"></label>
+          <label class="fld">المدينة<input data-s="city" autocomplete="address-level2"></label>
+          <label class="fld">رقم السجل التجاري Y-tunnus<input data-s="ytun" placeholder="1234567-8" dir="ltr"></label>
+          <label class="fld">هاتف المحل<input data-s="phone" type="tel" dir="ltr" autocomplete="tel"></label>
+          <label class="fld">بريد المحل<input data-s="email" type="email" dir="ltr" autocomplete="email"></label>
+          <label class="fld">بريد المحاسب<input data-s="acc" type="email" dir="ltr"></label>
+          <label class="fld full">رابط إنستغرام (اختياري)<input data-s="ig" dir="ltr" placeholder="instagram.com/..."></label>
+          <label class="fld full">رسالة ترحيب تظهر للعملاء (اختياري)<input data-s="welcome" placeholder="مثلاً: نستقبلكم بموعد وبدون موعد"></label>
+          <label class="fld full">شعار المحل<input id="s-logo" type="file" accept="image/*" style="padding:8px"></label>
+          <div class="full" style="display:flex;gap:10px;align-items:center"><img id="s-logoimg" alt="الشعار الحالي" hidden style="width:56px;height:56px;border-radius:14px;object-fit:cover"><button type="button" id="s-logodel" hidden>احذف الشعار</button></div>
+        </div></form>
+      <div class="card"><h3 style="font-size:18px">ساعات العمل</h3><p class="mut sm" style="margin:4px 0 0">الرزنامة تعرض للعملاء أوقات هذه الساعات فقط، والأيام المغلقة لا يمكن الحجز فيها.</p><div id="s-hours" style="margin-top:8px"></div></div>
+    </div>
+    <div style="display:grid;gap:18px">
+      <div class="card"><h3 style="font-size:18px">الخدمات والأسعار</h3><p class="mut sm" style="margin:4px 0 0">المدة تحدد كم نصف ساعة تحجز الخدمة في الرزنامة.</p>
+        <div id="s-svc" style="margin-top:8px"></div>
+        <form class="svr" id="ns-form" style="border-top:2px solid var(--line)">
+          <label class="fld">خدمة جديدة<input id="ns-ar" placeholder="بالعربية"></label><label class="fld">بالفنلندية<input id="ns-fi" placeholder="Suomeksi" dir="ltr"></label><label class="fld">بالإنجليزية<input id="ns-en" placeholder="English" dir="ltr"></label>
+          <label class="fld">دقائق<input id="ns-min" type="number" min="5" step="5" value="30"></label><label class="fld">السعر €<input id="ns-price" type="number" min="0" step="0.5"></label>
+          <button class="pri">أضف</button></form>
+        <p id="ns-err" class="sm" style="color:var(--red);margin:0" role="alert"></p>
+        <label class="fld" style="margin:12px 0 0">نسبة ALV على الخدمات %<input id="s-rate" type="number" min="0" step="0.1"></label>
+      </div>
+      <fieldset class="card" id="jm" style="margin:0"><legend style="font:600 18px Cairo,sans-serif;padding:0 6px">من أين يُسمح بالحجز؟</legend>
+        <label class="opt"><input type="radio" name="jm" value="open"><span><b>مفتوح</b><br><span class="sm mut">من الصالون ومن البيت بدون حد.</span></span></label>
+        <label class="opt"><input type="radio" name="jm" value="shop"><span><b>من الصالون فقط</b><br><span class="sm mut">الحجز عبر رمز QR الموجود في المحل فقط.</span></span></label>
+        <label class="opt"><input type="radio" name="jm" value="limit"><span><b>من البيت مع حد</b><br><span class="sm mut">عدد محدود ينتظر من البيت في نفس الوقت.</span></span></label>
+        <label class="fld" style="margin:10px 0 0">الحد الأقصى للحجز من البيت<input id="j-lim" type="number" min="1" max="20" inputmode="numeric"></label>
+        <p class="sm mut" style="margin:6px 0 0" id="jm-now"></p>
+        <label class="opt" style="margin-top:8px"><input type="checkbox" id="autocall"><span><b>استدعاء تلقائي</b><br><span class="sm mut">إذا كان الحلاق حاضراً وكرسيّه فارغاً، يُستدعى أول زبون موجود في الصالون. من حجز من البيت لا يُستدعى تلقائياً. مُطفأ في الأصل.</span></span></label>
+      </fieldset>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h2 style="font-size:22px">الحلاقون ونسبهم</h2>
+    <p class="mut sm" style="margin:4px 0 0">لكل حلاق طريقة: <b>نسبة من الدخل</b> (يأخذ نسبة من ثمن كل حلاقة والباقي للمحل)، أو <b>إيجار كرسي يومي</b> (يدفع مبلغاً ثابتاً للمحل ويأخذ دخله كاملاً). صاحب المحل لا يحتاج نسبة: ما يبقى بعد حصص الحلاقين والمصاريف هو له، ويظهر في المحاسبة.</p>
+    <label style="display:flex;gap:10px;align-items:center;margin:12px 0 0;font-weight:600;cursor:pointer"><input type="checkbox" id="own-cuts" style="width:20px;min-height:20px;height:20px;accent-color:var(--red)"> صاحب المحل يحلق أيضاً (يظهر له كرسي في الطابور)</label>
+    <div id="team"></div>
+    <form id="add-b" class="tm" style="border-top:2px solid var(--line)">
+      <label class="fld">حلاق جديد<input id="nb-name" placeholder="الاسم" autocomplete="off"></label>
+      <label class="fld">طريقة الحساب<select id="nb-model"><option value="pct">نسبة من الدخل</option><option value="rent">إيجار كرسي يومي</option></select></label>
+      <label class="fld">النسبة % أو الإيجار €<input id="nb-val" type="number" inputmode="decimal" min="0" value="50"></label>
+      <label class="fld">رمز PIN<input id="nb-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="4 أرقام"></label>
+      <p id="nb-err" class="sm" style="color:var(--red);margin:0;align-self:center" role="alert"></p>
+      <button class="pri">أضف</button>
+    </form>
+  </div>
+</section>
+
+<section id="v-branches" class="view" hidden>
+  <div class="card atop"><div><h2 style="font-size:24px">كل الفروع</h2><p class="mut sm" style="margin:4px 0 0">لصاحب المحل: كل فرع له حلاقوه وإعداداته ورابط حجزه وشاشته. هنا ترى أرقامها معاً.</p></div><button class="pri" id="br-add" type="button">أضف فرعاً</button></div>
+  <div class="kpis" id="br-kpi"></div>
+  <div class="card"><div class="scroll"><table class="t" id="br-table"></table></div></div>
+</section>
+<section id="v-me" class="view" hidden>
+  <form class="card" id="me-login" style="max-width:440px;margin:0 auto">
+    <h2 style="font-size:24px">دخول الحلاق</h2>
+    <p class="mut sm" style="margin:4px 0 12px">اختر اسمك واكتب رمزك. هنا ترى حسابك أنت فقط.</p>
+    <label class="fld">اسمي<select id="me-bar"></select></label>
+    <label class="fld">رمز الدخول PIN<input id="me-pin" type="password" inputmode="numeric" autocomplete="current-password"></label>
+    <p id="me-err" class="sm" style="color:var(--red);margin:0 0 8px" role="alert"></p>
+    <button class="pri" style="width:100%">دخول</button>
+    <p class="sm mut" style="margin:10px 0 0">في التجربة: أبو علي 1111 · سامر 2222 · يوسف 3333. يغيّرها صاحب المحل من الإعدادات.</p>
+  </form>
+  <div id="me-main" hidden>
+    <div class="card atop"><div><h2 style="font-size:24px" id="me-hi"></h2><div class="sm mut" id="me-model"></div></div><button id="me-out" type="button">خروج</button></div>
+    <div class="agrid" style="margin-bottom:18px">
+      <div class="card" id="me-now"></div>
+      <div class="card"><h3 style="font-size:18px">قائمتي اليوم</h3><ul class="log" id="me-q" style="max-height:none"></ul></div>
+    </div>
+    <div class="card"><h3 style="font-size:20px">حسابي</h3>
+      <div class="atop" style="margin:12px 0">
+        <div class="seg" style="margin:0;grid-template-columns:repeat(4,1fr);min-width:min(100%,360px)"><button data-a="mep" data-v="d">اليوم</button><button data-a="mep" data-v="w">الأسبوع</button><button data-a="mep" data-v="m">الشهر</button><button data-a="mep" data-v="c">فترة</button></div>
+        <div id="me-cust" style="display:flex;gap:8px;flex-wrap:wrap" hidden><label class="fld" style="margin:0">من<input type="date" id="me-from"></label><label class="fld" style="margin:0">إلى<input type="date" id="me-to"></label></div>
+        <button class="pri" id="me-print" type="button">كشف حسابي PDF</button>
+      </div>
+      <p class="sm mut" style="margin:0 0 10px" id="me-range"></p>
+      <div class="kpis" id="me-kpi"></div>
+      <div class="scroll"><table class="t" id="me-list"></table></div>
+      <h3 style="font-size:16px;margin-top:16px">السُّلف والدفعات والمشتريات</h3><ul class="log" id="me-led" style="max-height:none"></ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.atop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.wk{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wk b{font:800 20px Cairo,sans-serif;min-width:200px;text-align:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin-bottom:16px}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpis b{display:block;font:800 26px/1.2 Cairo,sans-serif;white-space:nowrap}
+.agrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+.scroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
+table.t th{color:var(--mut);font-weight:600}table.t td.n{text-align:end;font-variant-numeric:tabular-nums}
+.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:14px;border-top:2px solid var(--line)}
+.mini .fld{margin:0}.mini .full{grid-column:1/-1}
+.exl{list-style:none;margin:12px 0 0;padding:0}
+.exl li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.exl img,.exl .noimg{width:52px;height:52px;border-radius:8px;object-fit:cover;background:var(--soft);display:grid;place-items:center;color:var(--red);font-size:11px;text-align:center}
+.pay{display:flex;gap:6px;align-items:center;margin:0 0 12px;font-size:14px}.pay button{min-height:36px;padding:0 12px;font-size:14px}
+.pay button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+@media(max-width:900px){.agrid{grid-template-columns:minmax(0,1fr)}}
+#report{display:none}
+@media print{body>*:not(#report){display:none!important}#report{display:block!important;color:#000;font:11pt/1.5 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+ #report h1{font:800 20pt Cairo,sans-serif;margin:0 0 4pt}#report h2{font:800 13pt Cairo,sans-serif;margin:14pt 0 4pt}
+ #report table{width:100%;border-collapse:collapse}#report th,#report td{border:1px solid #999;padding:3pt 5pt;text-align:start}
+ #report .rp{page-break-after:always}#report .rc img{max-width:100%;max-height:230mm;display:block;margin:8pt auto 0}
+ @page{size:A4;margin:14mm}}
+</style>
+<section id="v-accounts" class="view" hidden>
+  <div class="card atop">
+    <div class="wk"><div class="seg" style="margin:0"><button data-a="ptype" data-v="w">أسبوع</button><button data-a="ptype" data-v="m">شهر</button></div><button data-a="wk" data-v="-1" aria-label="الفترة السابقة">‹ السابق</button><b id="a-week"></b><button data-a="wk" data-v="1" aria-label="الفترة التالية">التالي ›</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="fld" style="margin:0;min-width:170px">لغة التقرير<select id="r-lang"><option value="fi">Suomi (للمحاسب)</option><option value="ar">العربية</option></select></label><button class="pri" id="a-print">طباعة / حفظ PDF</button><button id="a-csv">تحميل Excel</button></div>
+    <p class="mut sm" style="margin:0;flex-basis:100%">في نافذة الطباعة اختر "حفظ بتنسيق PDF" لترسله للمحاسب، أو اختر طابعتك لتسلّمه باليد. الطباعة والتحميل يعملان من الملف المحمّل على جهازك.</p>
+    <p id="x-warn" class="sm" style="margin:0;color:var(--red);flex-basis:100%" role="alert"></p>
+  </div>
+  <div class="kpis" id="a-kpi"></div>
+  <div class="agrid">
+    <div class="card"><h2 style="font-size:22px">العاملون: ما لهم وما عليهم</h2>
+      <p class="mut sm" style="margin:4px 0 0">له: حصته من الدخل. عليه: إيجار الكرسي والسُّلف ومشترياته من المحل. الرصيد الموجب يعني أن الصالون يدين له.</p>
+      <div class="scroll"><table class="t" id="a-workers"></table></div>
+      <form class="mini" id="l-form">
+        <label class="fld">العامل<select id="l-bar"></select></label>
+        <label class="fld">النوع<select id="l-type"><option value="pay">دفعة استلمها</option><option value="adv">سُلفة</option><option value="buy">مشتريات من المحل</option></select></label>
+        <label class="fld">المبلغ €<input id="l-amt" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label class="fld">التاريخ<input id="l-date" type="date"></label>
+        <label class="fld full">ملاحظة<input id="l-note" autocomplete="off"></label>
+        <p id="l-err" class="sm full" style="color:var(--red);margin:0" role="alert"></p>
+        <button class="pri full">أضف إلى حساب العامل</button>
+      </form>
+      <ul class="log" id="a-led"></ul>
+    </div>
+    <div class="card"><h2 style="font-size:22px">المصاريف والمشتريات</h2>
+      <p class="mut sm" style="margin:4px 0 0">صوّر الفاتورة مع كل مصروف. كلها تخرج في ملف واحد آخر الأسبوع، وكل فاتورة برقم سطرها.</p>
+      <form class="mini" id="e-form">
+        <label class="fld full">البيان<input id="e-desc" autocomplete="off" placeholder="مثلاً: منتجات حلاقة"></label>
+        <label class="fld">التصنيف<select id="e-cat"><option>منتجات ومستلزمات</option><option>إيجار المحل</option><option>كهرباء وماء</option><option>تنظيف</option><option>صيانة</option><option>تسويق</option><option>أخرى</option></select></label>
+        <label class="fld">التاريخ<input id="e-date" type="date"></label>
+        <label class="fld">المبلغ شامل الضريبة €<input id="e-amt" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label class="fld">نسبة ALV %<input id="e-vat" type="number" inputmode="decimal" min="0" step="0.1" value="25.5"></label>
+        <label class="fld full">صورة الفاتورة<input id="e-img" type="file" accept="image/*" capture="environment" style="padding:8px"></label>
+        <p id="e-err" class="sm full" style="color:var(--red);margin:0" role="alert"></p>
+        <button class="pri full">أضف المصروف</button>
+      </form>
+      <ul class="exl" id="a-exp"></ul>
+    </div>
+  </div>
+</section>
+</main>
+<div id="report" dir="rtl"></div>
+
+<script>window.__LOCK='barber'</script>
+<script>
+{
+const KEY='tabour-demo-v1', M=60000;
+const SV0=[{id:'hair',ar:'حلاقة شعر',fi:'Hiustenleikkuu',en:'Haircut',min:25,price:22},{id:'beard',ar:'لحية',fi:'Parta',en:'Beard',min:15,price:12},{id:'combo',ar:'شعر ولحية',fi:'Hiukset ja parta',en:'Hair and beard',min:40,price:30},{id:'kid',ar:'حلاقة أطفال',fi:'Lasten leikkaus',en:'Kids haircut',min:20,price:15}];
+let SV=SV0.map(x=>({...x}));
+const T={ar:{ahead:'أمامك الآن',wait:'الانتظار',min:'دقيقة',name:'اسمك',phone:'رقم الجوال (للتنبيه)',svc:'الخدمة',bar:'الحلاق',any:'أي حلاق متاح',join:'احجز دوري',your:'رقمك',pos:'ترتيبك',eta:'الانتظار المتوقع',later:'أجّلني دوراً واحداً',cancel:'ألغِ دوري',near:'اقترب دورك! ارجع إلى الصالون الآن.',go:'حان دورك! تفضل إلى كرسي',done:'شكراً لزيارتك. نراك قريباً!',miss:'فاتك دورك. يمكنك الحجز من جديد.',again:'احجز دوراً جديداً',closed:'لا يوجد حلاق متاح لهذا الاختيار الآن',need:'اكتب اسمك أولاً',people:'شخص',onlyShop:'الحجز متاح من داخل الصالون فقط. تعال وامسح رمز QR عند الباب.',full:'امتلأت أماكن الحجز من البيت الآن. حاول بعد قليل، أو تعال إلى الصالون مباشرة.',left:'أماكن الحجز من البيت المتبقية:',mAppt:'احجز موعداً',mQueue:'انضم للطابور الآن',pickDay:'اختر اليوم',pickTime:'اختر الوقت',chosen:'موعدك:',booked:'تم حجز موعدك',cancelAppt:'ألغِ الموعد',noSlots:'لا توجد مواعيد متاحة في هذا اليوم',apptNote:'سنذكّرك برسالة قبل موعدك، وتدخل الطابور تلقائياً عندما يحين وقتك.',closedDay:'مغلق',alt:'انتظار أقل الآن في {n}: حوالي {w} دقيقة',altGo:'اذهب إلى هذا الفرع',dayDone:'انتهى',noMore:'انتهت مواعيد اليوم. اختر يوماً آخر.',allBars:'كل الحلاقين',bk:'محجوز',tooLong:'هذا الوقت لا يكفي لهذه الخدمة مع هذا الحلاق. اختر وقتاً أو حلاقاً آخر.',pickBar:'الحلاق (اختياري)',consent:'أوافق على أن يحفظ الصالون اسمي ورقمي لإدارة حجزي وتذكيري، وأستطيع طلب حذفهما في أي وقت.',consentNeed:'يجب الموافقة على حفظ البيانات لإتمام الحجز'},
+fi:{ahead:'Edelläsi nyt',wait:'Odotus',min:'min',name:'Nimesi',phone:'Puhelinnumero (ilmoitusta varten)',svc:'Palvelu',bar:'Parturi',any:'Kuka tahansa vapaa',join:'Varaa vuoro',your:'Numerosi',pos:'Sijaintisi jonossa',eta:'Arvioitu odotus',later:'Siirrä minua yksi vuoro',cancel:'Peru vuoroni',near:'Vuorosi lähestyy! Palaa liikkeeseen nyt.',go:'Sinun vuorosi! Mene tuoliin:',done:'Kiitos käynnistä. Tervetuloa uudelleen!',miss:'Vuorosi meni ohi. Voit varata uudelleen.',again:'Varaa uusi vuoro',closed:'Valinnalle ei ole nyt vapaata parturia',need:'Kirjoita ensin nimesi',people:'hlö',onlyShop:'Jonoon voi liittyä vain liikkeessä. Tule ja skannaa QR-koodi ovella.',full:'Etävarauspaikat ovat nyt täynnä. Yritä hetken päästä tai tule suoraan liikkeeseen.',left:'Etävarauspaikkoja jäljellä:',mAppt:'Varaa aika',mQueue:'Liity jonoon nyt',pickDay:'Valitse päivä',pickTime:'Valitse aika',chosen:'Aikasi:',booked:'Aikasi on varattu',cancelAppt:'Peru aika',noSlots:'Tälle päivälle ei ole vapaita aikoja',apptNote:'Muistutamme viestillä ennen aikaasi, ja siirryt jonoon automaattisesti.',closedDay:'Suljettu',alt:'Lyhyempi jono nyt: {n}, noin {w} min',altGo:'Valitse tämä toimipiste',dayDone:'Päättynyt',noMore:'Tämän päivän ajat ovat päättyneet. Valitse toinen päivä.',allBars:'Kaikki parturit',bk:'Varattu',tooLong:'Aika ei riitä tälle palvelulle tällä parturilla. Valitse toinen aika tai parturi.',pickBar:'Parturi (valinnainen)',consent:'Hyväksyn, että liike tallentaa nimeni ja puhelinnumeroni varauksen hoitamista ja muistutuksia varten. Voin pyytää tietojen poistamista milloin tahansa.',consentNeed:'Hyväksy tietojen tallennus varauksen tekemiseksi'},
+en:{ahead:'Waiting now',wait:'Wait',min:'min',name:'Your name',phone:'Phone (for alerts)',svc:'Service',bar:'Barber',any:'Any available barber',join:'Get my place',your:'Your number',pos:'Your position',eta:'Estimated wait',later:'Move me back one place',cancel:'Cancel my place',near:'Your turn is close! Please come back now.',go:'Your turn! Please go to the chair of',done:'Thanks for visiting. See you soon!',miss:'You missed your turn. You can book again.',again:'Book again',closed:'No barber available for this choice now',need:'Please enter your name',people:'people',onlyShop:'Joining is only possible inside the shop. Scan the QR code at the door.',full:'Remote places are full right now. Try again soon or come to the shop.',left:'Remote places left:',mAppt:'Book a time',mQueue:'Join the queue now',pickDay:'Choose a day',pickTime:'Choose a time',chosen:'Your time:',booked:'Your appointment is booked',cancelAppt:'Cancel appointment',noSlots:'No free times on this day',apptNote:'We will remind you before your appointment, and you join the queue automatically when it is time.',closedDay:'Closed',alt:'Shorter wait now at {n}: about {w} min',altGo:'Go to this branch',dayDone:'Ended',noMore:'Today\'s times have ended. Choose another day.',allBars:'All barbers',bk:'Booked',tooLong:'This time is too short for this service with this barber. Choose another time or barber.',pickBar:'Barber (optional)',consent:'I agree that the shop stores my name and phone number to manage my booking and send reminders. I can ask for them to be deleted at any time.',consentNeed:'Please accept data storage to complete the booking'}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svc=id=>SV.find(s=>s.id===id)||{id,ar:'خدمة محذوفة',fi:'Poistettu',min:30,price:0};
+let S, me=null, lang='ar', src='shop', mode='appt', myAppt=null, selDay=null, selTime=null, selBar='';
+const ssGet=k=>{try{return sessionStorage.getItem(KEY+k)}catch(e){return null}};
+const ssSet=(k,v)=>{try{v?sessionStorage.setItem(KEY+k,v):sessionStorage.removeItem(KEY+k)}catch(e){}};
+me=ssGet('me');lang=ssGet('lang')||'ar';src=ssGet('src')||'shop';mode=ssGet('mode')||'appt';myAppt=ssGet('appt');
+const setMyAppt=v=>{myAppt=v;ssSet('appt',v)};
+const p2=n=>String(n).padStart(2,'0');
+const defShop=()=>({name:'صالون الأصدقاء',owner:'أبو علي',addr:'Hämeenkatu 12',city:'Tampere',ytun:'',phone:'',email:'',acc:'',ig:'',welcome:'',logo:'',hours:[0,1,2,3,4,5,6].map(i=>({o:'10:00',c:i===5?'18:00':'20:00',x:i===6}))});
+const dkey=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const slotMs=(day,t)=>{const [y,mo,d]=day.split('-').map(Number),[h,mi]=t.split(':').map(Number);return new Date(y,mo-1,d,h,mi).getTime()};
+const DAYS=14,len=sv=>Math.max(1,Math.ceil(svc(sv).min/30));
+const tm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m},tt=x=>`${p2(Math.floor(x/60))}:${p2(x%60)}`;
+const hrs=day=>S.shop.hours[(new Date(slotMs(day,'00:00')).getDay()+6)%7];
+const slotsFor=day=>{const h=hrs(day),r=[];if(!h||h.x)return r;for(let x=tm(h.o);x+30<=tm(h.c);x+=30)r.push(tt(x));return r};
+const busy=(b,day,t)=>{const x=tm(t);return S.appts.some(a=>a.st!=='cancel'&&a.day===day&&a.bar===b&&x>=tm(a.time)&&x<tm(a.time)+len(a.sv)*30)};
+const canBook=(b,day,t,n)=>{const h=hrs(day);if(!h||h.x||tm(t)<tm(h.o)||tm(t)+n*30>tm(h.c))return false;for(let j=0;j<n;j++)if(busy(b,day,tt(tm(t)+30*j)))return false;return true};
+const freeAt=(day,t,n)=>S.barbers.filter(b=>!b.off&&canBook(b.id,day,t,n||1));
+const past=(day,t)=>slotMs(day,t)<=now()+15*M;
+const slotFree=(day,t)=>!past(day,t)&&(selBar&&bar(selBar)?canBook(selBar,day,t,1):freeAt(day,t,1).length>0);
+const LOC={ar:'ar-u-nu-latn',fi:'fi-FI',en:'en-GB'},loc=()=>LOC[lang]||LOC.ar,sn=x=>x[lang]||x.fi||x.ar;
+const dayLabel=(k,lg)=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LOC[lg||lang]||LOC.ar,{weekday:'long',day:'numeric',month:'long'})};
+let DB=null,brCur=null;
+const now=()=>Date.now()+((DB&&DB.off)||0)*M;
+function withS(d,fn){const o=S,osv=SV;S=d;SV=d.services||SV;try{return fn()}finally{S=o;SV=osv}}
+
+function seed(){
+  const t=Date.now();
+  S={off:0,next:21,log:[],mode:'limit',lim:3,barbers:[{id:'b1',name:'أبو علي',on:true,cur:'k14',f:1,model:'owner',pct:100,rent:0,pin:'1111'},{id:'b2',name:'سامر',on:true,cur:'k15',f:1.15,model:'pct',pct:50,rent:0,pin:'2222'},{id:'b3',name:'يوسف',on:false,cur:null,f:.9,model:'rent',pct:50,rent:40,pin:'3333'}],q:[]};
+  const k=(num,name,sv,bar,st,ago,dur,by)=>S.q.push({id:'k'+num,num,name,phone:'',sv,bar,st,at:t-ago*M,start:st==='waiting'?null:t-(ago-8)*M,end:dur?t-(ago-8-dur)*M:null,by:by||null,warned:false});
+  k(10,'حسن','hair',null,'done',140,26,'b1');k(11,'وليد','combo',null,'done',120,42,'b2');k(12,'رامي','beard',null,'noshow',95);k(13,'باسل','kid','b1','done',80,18,'b1');
+  k(14,'خالد','combo',null,'serving',26,0,'b1');k(15,'مازن','hair','b2','serving',14,0,'b2');
+  k(16,'فيصل','hair',null,'waiting',12);k(17,'عمر','beard',null,'waiting',10);k(18,'ليث','combo','b2','waiting',7);k(19,'أنس','kid',null,'waiting',4);k(20,'سعيد','hair',null,'waiting',1);
+  S.q.forEach(x=>x.src=(x.num===18||x.num===20)?'remote':'shop');
+  S.q.forEach((x,i)=>{if(x.st==='done')x.pay=i%2?'cash':'card'});
+  const td=dkey(new Date(t));S.rate=25.5;S.arch=[];
+  S.exp=[{id:'e1',date:td,desc:'منتجات حلاقة وشفرات',cat:'منتجات ومستلزمات',amt:84.6,vat:25.5,img:''},{id:'e2',date:td,desc:'تنظيف المحل',cat:'تنظيف',amt:35,vat:25.5,img:''}];
+  S.led=[{id:'l1',date:td,bar:'b2',type:'adv',amt:20,note:'سُلفة'},{id:'l2',date:td,bar:'b3',type:'buy',amt:12,note:'شمع شعر'}];
+  S.services=SV0.map(x=>({...x}));SV=S.services;S.shop=defShop();
+  S.appts=[];const base=new Date(t);base.setMinutes(base.getMinutes()<30?30:60,0,0);
+  const mk=(add,name,sv,b)=>{const d=new Date(base.getTime()+add*M);if(d.getHours()<10||d.getHours()>=20||d.getDay()===0)return;S.appts.push({id:'a'+add,day:dkey(d),time:`${p2(d.getHours())}:${p2(d.getMinutes())}`,name,phone:'',sv,bar:b,st:'booked',tid:null})};
+  mk(60,'رامز','combo','b2');mk(120,'طارق','hair','b1');mk(24*60,'نادر','beard','b1');
+  const wk=new Date(t);wk.setDate(wk.getDate()+7);if(wk.getDay()===0)wk.setDate(wk.getDate()+1);const wd=dkey(wk);
+  [['14:00','جاسم','combo','b2'],['15:00','هادي','hair','b1'],['16:00','زياد','hair','b1'],['16:00','كريم','beard','b2'],['16:00','ماهر','combo','b3'],['17:30','بلال','kid','b2']]
+    .forEach(([tm,n,sv,b],i)=>S.appts.push({id:'w'+i,day:wd,time:tm,name:n,phone:'',sv,bar:b,st:'booked',tid:null}));
+}
+function migrate(){if(!S.mode){S.mode='open';S.lim=3}if(!S.appts)S.appts=[];if(!S.services)S.services=SV0.map(x=>({...x}));S.services.forEach(x=>{if(!x.en){const o=SV0.find(y=>y.id===x.id);x.en=o?o.en:x.fi}});SV=S.services;if(!S.shop)S.shop=defShop();if(!S.exp)S.exp=[];if(!S.led)S.led=[];if(!S.arch)S.arch=[];if(!S.rate)S.rate=25.5;S.barbers.forEach(b=>{if(!b.model){b.model='pct';b.pct=50;b.rent=40}if(!b.pin)b.pin='0000'});}
+function seed2(){seed();const t=Date.now();S.shop.name='صالون الأصدقاء - Hervanta';S.shop.addr='Insinöörinkatu 23';S.barbers=[{id:'b1',name:'كريم',on:true,cur:null,f:1,model:'pct',pct:40,rent:0,pin:'4444'},{id:'b2',name:'سامر',on:true,cur:null,f:1.1,model:'pct',pct:50,rent:0,pin:'2222'}];S.q=S.q.filter(k=>k.st==='done'||k.num===16||k.num===17).map(k=>(k.st==='done'&&k.by==='b3'?{...k,by:'b2'}:k));S.q.forEach(k=>{if(k.st==='waiting')k.bar=null});S.appts=[];S.exp=[];S.led=[];S.log=[];}
+function seedDB(){seed();S.shop.name='صالون الأصدقاء - المركز';const a=S;seed2();const b=S;DB={off:0,list:[{id:'br1'},{id:'br2'}],data:{br1:a,br2:b}};S=a;SV=S.services}
+function load(){DB=null;try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);DB=o.data?o:{off:o.off||0,list:[{id:'br1'}],data:{br1:o}}}}catch(e){}
+  if(!DB)seedDB();for(const x of DB.list){S=DB.data[x.id];SV=S.services||SV0;migrate()}
+  brCur=brCur&&DB.data[brCur]?brCur:(ssGet('br')&&DB.data[ssGet('br')]?ssGet('br'):DB.list[0].id);S=DB.data[brCur];SV=S.services}
+const remoteN=()=>S.q.filter(k=>k.st==='waiting'&&k.src==='remote').length;
+const blocked=()=>src!=='remote'?'':S.mode==='shop'?'onlyShop':(S.mode==='limit'&&remoteN()>=S.lim)?'full':'';
+const ch='BroadcastChannel' in window?new BroadcastChannel(KEY):null;
+function save(){let ok=true;DB.data[brCur]=S;try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){ok=false}ch&&ch.postMessage(1);render();const w=document.getElementById('x-warn');if(w)w.textContent=ok?'':'ذاكرة المتصفح ممتلئة، ولم تُحفظ آخر إضافة. احذف بعض الإيصالات القديمة.';return ok}
+if(ch)ch.onmessage=()=>{load();render()};
+addEventListener('storage',e=>{if(e.key===KEY){load();render()}});
+const setMe=v=>{me=v;try{v?sessionStorage.setItem(KEY+'me',v):sessionStorage.removeItem(KEY+'me')}catch(e){}};
+const waiting=()=>S.q.filter(k=>k.st==='waiting');
+const bar=id=>S.barbers.find(b=>b.id===id);
+const hm=ms=>new Date(ms).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
+
+function plan(){
+  const t=now(),act=S.barbers.filter(b=>b.on),free={},res={};
+  for(const b of act){const c=S.q.find(k=>k.id===b.cur);free[b.id]=c?Math.max(1,(c.start+svc(c.sv).min*b.f*M-t)/M):0}
+  for(const k of waiting()){
+    const cand=act.filter(b=>!k.bar||k.bar===b.id).sort((a,b)=>free[a.id]-free[b.id]);
+    if(!cand.length){res[k.id]={eta:null};continue}
+    const b=cand[0];res[k.id]={eta:Math.round(free[b.id]),b:b.id};free[b.id]+=svc(k.sv).min*b.f;
+  }
+  const fv=act.map(b=>free[b.id]);
+  return{res,free,newWait:fv.length?Math.round(Math.min(...fv)):null};
+}
+const r2=x=>Math.round(x*100)/100;
+function share(b){
+  const d=S.q.filter(k=>k.st==='done'&&k.by===b.id),r=d.reduce((a,k)=>a+svc(k.sv).price,0);
+  if(b.model==='owner')return{n:d.length,r,bar:0,shop:r};
+  if(b.model==='rent'){const rent=(d.length||b.on)?+b.rent||0:0;return{n:d.length,r,bar:r2(r-rent),shop:rent}}
+  const p=Math.min(100,Math.max(0,+b.pct||0))/100;return{n:d.length,r,bar:r2(r*p),shop:r2(r*(1-p))};
+}
+let sig='';
+function buildTeam(force){
+  const s=JSON.stringify(S.barbers.map(b=>[b.id,b.name,b.model,b.pct,b.rent,!!b.cur,!!b.off]));
+  if(!force&&(s===sig||$('team').contains(document.activeElement)))return;sig=s;
+  $('team').innerHTML=S.barbers.map(b=>`<div class="tm" data-b="${b.id}">
+    <label class="fld">الاسم<input data-f="name" value="${esc(b.name)}" autocomplete="off"></label>
+    ${b.model==='owner'?'<p style="margin:0;align-self:center;font-weight:600">صاحب المحل</p>':`<label class="fld">طريقة الحساب<select data-f="model"><option value="pct"${b.model==='pct'?' selected':''}>نسبة من الدخل</option><option value="rent"${b.model==='rent'?' selected':''}>إيجار كرسي يومي</option></select></label>`}
+    ${b.model==='owner'?'<p class="sm mut" style="margin:0;align-self:center">يحلق أيضاً، ودخله يدخل في حساب المحل</p>':`<label class="fld">${b.model==='rent'?'الإيجار (€ يومياً)':'نسبة الحلاق %'}<input data-f="val" type="number" inputmode="decimal" min="0"${b.model==='pct'?' max="100"':''} value="${b.model==='rent'?b.rent:b.pct}"></label>`}
+    <label class="fld">رمز الدخول PIN<input data-f="pin" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(b.pin||'')}"></label>
+    <div class="tmn" id="tm-${b.id}"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="deact" data-v="${b.id}" ${b.cur?'disabled':''}>${b.off?'تفعيل الحساب':'إيقاف الحساب'}</button><button type="button" data-a="delb" data-v="${b.id}" aria-label="احذف ${esc(b.name)}" ${b.cur?'disabled title="عنده عميل الآن"':''}>✕</button></div>${b.off?'<p class="sm full" style="grid-column:1/-1;margin:0;color:var(--red)">الحساب موقوف: لا يظهر للعملاء ولا يستطيع الدخول، وحساباته السابقة محفوظة.</p>':''}</div>`).join('');
+}
+function check(){
+  let ch=false;
+  for(const a of S.appts){if(a.st==='booked'&&slotMs(a.day,a.time)-10*M<=now()){
+    const k=addTicket(a.name,a.phone,a.sv,a.bar,'appt');k.appt=a.time;S.q.splice(S.q.indexOf(k),1);
+    const first=waiting().find(x=>!x.appt);S.q.splice(first?S.q.indexOf(first):S.q.length,0,k);
+    a.st='queued';a.tid=k.id;ch=true;S.log.unshift({t:now(),m:`موعد ${a.time} دخل الطابور: ${a.name} (#${k.num})`})}}
+  if(S.auto)S.barbers.forEach(b=>{if(!b.on||b.off||b.cur)return;const k=waiting().find(k=>(!k.bar||k.bar===b.id)&&k.src==='shop');
+    if(k){k.st='serving';k.start=now();k.by=b.id;b.cur=k.id;ch=true;S.log.unshift({t:now(),m:`استدعاء تلقائي #${k.num} ${k.name}: تفضل إلى كرسي ${b.name}`})}});
+  const {res}=plan();
+  waiting().forEach((k,i)=>{const e=res[k.id].eta;if(!k.warned&&(i<=1||(e!==null&&e<=10))){k.warned=true;ch=true;
+    S.log.unshift({t:now(),m:`تنبيه إلى ${k.name} (#${k.num}): تبقّى ${i===0?'عميل واحد':'عميلان'}، ارجع الآن`})}});
+  return ch;
+}
+function callNext(b){
+  const k=waiting().find(k=>!k.bar||k.bar===b.id);
+  if(k){k.st='serving';k.start=now();k.by=b.id;b.cur=k.id;S.log.unshift({t:now(),m:`نداء #${k.num} ${k.name}: تفضل إلى كرسي ${b.name}`})}else b.cur=null;
+}
+function act(a,v){
+  const b=bar(v);
+  if(a==='next'){const c=S.q.find(k=>k.id===b.cur);if(c){c.st='done';c.end=now();c.pay=c.pay||'card';const r=(c.end-c.start)/M/svc(c.sv).min;b.f=Math.min(1.8,Math.max(.6,Math.round((b.f*.7+r*.3)*100)/100))}callNext(b)}
+  if(a==='noshow'){const c=S.q.find(k=>k.id===b.cur);if(c)c.st='noshow';callNext(b)}
+  if(a==='tog'){if(b.off)return;b.on=!b.on}
+  if(a==='up'||a==='down'){const w=waiting(),i=w.findIndex(k=>k.id===v),j=a==='up'?i-1:i+1;if(i<0||j<0||j>=w.length)return;
+    const qi=S.q.indexOf(w[i]),qj=S.q.indexOf(w[j]);[S.q[qi],S.q[qj]]=[S.q[qj],S.q[qi]];w[i].warned=false}
+  if(a==='rm'){const k=S.q.find(k=>k.id===v);if(k)k.st='cancel'}
+  check();save();
+}
+function addTicket(name,phone,sv,b,from){const k={id:'k'+S.next,num:S.next,name,phone,sv,bar:b||null,src:from||'shop',st:'waiting',at:now(),start:null,end:null,by:null,warned:false};S.next++;S.q.push(k);return k}
+
+function formHTML(){const L=T[lang];
+  return `<label class="fld">${L.name}<input id="j-name" autocomplete="name"></label>
+  <label class="fld">${L.phone}<input id="j-phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+  <label class="fld">${L.svc}<select id="j-sv">${SV.filter(s=>!s.off).map(s=>`<option value="${s.id}">${esc(sn(s))} · ${s.min} ${L.min} · ${s.price} €</option>`).join('')}</select></label>
+  <label class="fld">${L.bar}<select id="j-bar"></select></label>
+  <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="j-ok" style="width:20px;min-height:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--red)"><span>${L.consent}</span></label>
+  <p id="j-err" class="sm" style="color:var(--red);margin:0 0 8px" role="alert"></p>
+  <button class="pri" style="width:100%;min-height:52px;font-size:18px">${L.join}</button>`;
+}
+function buildForm(){
+  document.documentElement.lang=lang;
+  $('c-form').innerHTML=formHTML();$('c-form').dir=lang==='ar'?'rtl':'ltr';$('c-ticket').dir=$('c-form').dir;$('c-stat').dir=$('c-form').dir;
+  document.querySelectorAll('[data-a=lang]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===lang));
+  $('c-mode').innerHTML=`<button type="button" data-a="mode" data-v="appt">${T[lang].mAppt}</button><button type="button" data-a="mode" data-v="queue">${T[lang].mQueue}</button>`;$('c-mode').dir=$('c-form').dir;$('c-appt').dir=$('c-form').dir;
+  $('j-name').oninput=()=>$('j-err').textContent='';
+  $('j-sv').onchange=()=>{if(mode==='appt')render()};
+}
+function barOpts(sel,anyTxt,P){const cur=sel.value,L=T[lang];
+  sel.innerHTML=`<option value="">${anyTxt}${P&&P.newWait!==null?' · ~'+P.newWait+' '+L.min:''}</option>`+S.barbers.filter(b=>!b.off).map(b=>{
+    const w=P?(b.on?` · ~${Math.round(P.free[b.id])} ${L.min}`:(lang==='fi'?' · tauolla':' · في استراحة')):(b.on?'':' · في استراحة');
+    return `<option value="${b.id}"${P&&!b.on?' disabled':''}>${esc(b.name)}${w}</option>`}).join('');
+  sel.value=[...sel.options].some(o=>o.value===cur&&!o.disabled)?cur:''}
+
+function renderAppt(L,A){
+  if(A&&A.st==='booked'){$('c-form').hidden=true;
+    $('c-appt').innerHTML=`<div class="ticket"><div class="sm mut">${L.booked}</div><div class="num" style="font-size:64px">${A.time}</div><div style="font-weight:600">${dayLabel(A.day)}</div><div class="sm">${esc(A.name)} · ${sn(svc(A.sv))} · ${L.bar}: ${A.bar&&bar(A.bar)?esc(bar(A.bar).name):L.any}</div><p class="sm mut" style="margin:10px 0 0">${L.apptNote}</p></div><div class="row2"><button data-a="cappt">${L.cancelAppt}</button></div>`;return}
+  const d0=new Date(now()),days=[];for(let i=0;i<DAYS;i++)days.push(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()+i));
+  const left=k=>slotsFor(k).filter(t=>!past(k,t));
+  const open=days.map(dkey).filter(k=>left(k).length);
+  if(!open.length){$('c-form').hidden=true;$('c-appt').innerHTML=`<div class="note">${L.noSlots}</div>`;return}
+  if(!selDay||!open.includes(selDay))selDay=open[0];
+  if(selTime&&!slotFree(selDay,selTime))selTime=null;
+  const dh=days.map(d=>{const k=dkey(d),shut=!slotsFor(k).length,cl=shut||!left(k).length;return `<button type="button" data-a="day" data-v="${k}" aria-pressed="${k===selDay}" ${cl?'disabled':''}><span class="sm">${d.toLocaleDateString(loc(),{weekday:'short'})}</span><b>${d.getDate()}</b><span class="sm">${shut?L.closedDay:cl?L.dayDone:d.toLocaleDateString(loc(),{month:'short'})}</span></button>`}).join('');
+  const any=slotsFor(selDay).some(t=>slotFree(selDay,t));
+  const sl=left(selDay).map(t=>{const p=false,f=slotFree(selDay,t);return `<button type="button" data-a="slot" data-v="${t}" aria-pressed="${t===selTime}" ${f?'':'disabled'} class="${!p&&!f?'bk':''}">${t}${!p&&!f?`<small>${L.bk}</small>`:''}</button>`}).join('');
+  const ini=n=>esc(((n||'?').trim().replace(/^(أبو|ابو|أم|ام)\s+/,'')||'?').charAt(0));
+  const bb=`<button type="button" data-a="selbar" data-v="" aria-pressed="${!selBar}"><span class="av" aria-hidden="true">✦</span><span class="nm">${L.allBars}</span></button>`+S.barbers.filter(b=>!b.off).map(b=>`<button type="button" data-a="selbar" data-v="${b.id}" aria-pressed="${selBar===b.id}" title="${esc(b.name)}"><span class="av" aria-hidden="true">${ini(b.name)}</span><span class="nm">${esc(b.name)}</span></button>`).join('');
+  $('c-appt').innerHTML=`<p class="lbl">${L.pickDay}</p><div class="days">${dh}</div><p class="lbl">${L.pickBar}</p><div class="bars">${bb}</div><p class="lbl">${L.pickTime}</p>${any?`<div class="slots">${sl}</div>`:`<div class="note" style="margin-bottom:14px">${left(selDay).length?L.noSlots:L.noMore}</div>`}${selTime?`<div class="chosen">${L.chosen} ${dayLabel(selDay)} · ${selTime}</div>`:''}`;
+  $('c-form').hidden=!selTime;
+  if(selTime){const sel=$('j-bar'),cur=selBar||sel.value,fb=freeAt(selDay,selTime,len($('j-sv').value));sel.innerHTML=`<option value="">${L.any}</option>`+fb.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');sel.value=fb.some(b=>b.id===cur)?cur:'';
+    $('j-err').textContent=fb.length?'':L.tooLong}
+}
+function renderCustomer(P){
+  $('c-shop').textContent=S.shop.name||'—';$('c-addr').textContent=[S.shop.addr,S.shop.city].filter(Boolean).join('، ');
+  $('c-logo').hidden=!S.shop.logo;if(S.shop.logo&&$('c-logo').src!==S.shop.logo)$('c-logo').src=S.shop.logo;
+  $('c-wel').hidden=!S.shop.welcome;$('c-wel').textContent=S.shop.welcome||'';
+  const L=T[lang],w=waiting(),A=S.appts.find(a=>a.id===myAppt);
+  if(A&&A.st==='queued'&&A.tid&&me!==A.tid)setMe(A.tid);
+  if(A&&A.st==='cancel')setMyAppt(null);
+  const k=S.q.find(x=>x.id===me),active=!!(k&&k.st!=='cancel');
+  document.querySelectorAll('[data-a=mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===mode));
+  $('c-mode').hidden=active||!!(A&&A.st==='booked');
+  if(!active&&(mode==='appt'||(A&&A.st==='booked'))){$('c-stat').hidden=true;$('c-alt').innerHTML='';$('c-ticket').innerHTML='';renderAppt(L,S.appts.find(a=>a.id===myAppt));return}
+  $('c-stat').hidden=false;$('c-appt').innerHTML='';
+  {let best=null;if(!active&&P.newWait!==null)DB.list.forEach(x=>{if(x.id===brCur)return;const w2=withS(DB.data[x.id],()=>plan().newWait);if(w2!==null&&w2<=P.newWait-10&&(!best||w2<best.w))best={id:x.id,w:w2,n:DB.data[x.id].shop.name}});
+   $('c-alt').innerHTML=best?`<div class="note" style="margin-bottom:12px">${esc(L.alt.replace('{n}',best.n).replace('{w}',best.w))}<br><button type="button" data-a="brgo" data-v="${best.id}" style="margin-top:8px">${L.altGo}</button></div>`:''}
+  $('c-stat').innerHTML=`<div><span class="sm">${L.ahead}</span><b>${w.length} ${L.people}</b></div><div><span class="sm">${L.wait}</span><b>${P.newWait===null?'—':'~'+P.newWait+' '+L.min}</b></div>`;
+  barOpts($('j-bar'),L.any,P);
+  document.querySelectorAll('[data-a=src]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===src));
+  const bl=blocked();
+  $('c-form').hidden=!!(k&&k.st!=='cancel')||!!bl;
+  if(!k||k.st==='cancel'){
+    $('c-ticket').innerHTML=bl?`<div class="note" role="status">${L[bl]}</div>`:(src==='remote'&&S.mode==='limit'?`<p class="sm mut" style="margin:0">${L.left} <b>${S.lim-remoteN()}</b></p>`:'');return}
+  if(k.st==='waiting'){const i=w.indexOf(k),e=P.res[k.id].eta,near=i<=1||(e!==null&&e<=10);
+    $('c-ticket').innerHTML=`${near?`<div class="near" role="status">${L.near}</div>`:''}
+    <div class="ticket"><div class="sm mut">${L.your}</div><div class="num">${k.num}</div><div style="font-weight:600">${esc(k.name)} · ${sn(svc(k.sv))}</div>
+    <div class="stat" style="margin:16px 0 0"><div><span class="sm">${L.pos}</span><b>${i+1}</b></div><div><span class="sm">${L.eta}</span><b>${e===null?'—':'~'+e+' '+L.min}</b></div></div>
+    <p class="sm mut" style="margin:10px 0 0">${L.bar}: ${k.bar?esc(bar(k.bar).name):L.any}${e===null?' · '+L.closed:''}</p></div>
+    <div class="row2"><button data-a="later">${L.later}</button><button data-a="leave">${L.cancel}</button></div>`;return}
+  const msg=k.st==='serving'?`<div class="go" role="status"><div class="num" style="font-size:56px">${k.num}</div>${L.go} ${esc(bar(k.by).name)}</div>`:`<div class="ticket"><p style="margin:0 0 12px;font-weight:600">${k.st==='done'?L.done:L.miss}</p><button class="pri" data-a="again" style="width:100%">${L.again}</button></div>`;
+  $('c-ticket').innerHTML=msg;
+}
+function renderBarber(P){
+  const t=now();
+  $('b-chairs').innerHTML=S.barbers.filter(b=>!b.off).map(b=>{const c=S.q.find(k=>k.id===b.cur);
+    return `<div class="card chair${b.on?'':' off'}"><div class="top"><h3 style="font-size:20px">${esc(b.name)}</h3><button class="pill${b.on?' on':''}" data-a="tog" data-v="${b.id}" aria-label="تبديل حالة ${esc(b.name)}">${b.on?'حاضر':'استراحة'}</button></div>
+    <div class="now">${c?`<span class="num">${c.num}</span><div><b>${esc(c.name)}</b><div class="sm mut">${svc(c.sv).ar} · منذ ${Math.max(0,Math.round((t-c.start)/M))} دقيقة</div></div>`:`<span class="mut">الكرسي فارغ</span>`}</div>
+    ${c?`<div class="pay">الدفع: <button data-a="pay" data-v="${b.id}|card" aria-pressed="${(c.pay||'card')==='card'}">بطاقة</button><button data-a="pay" data-v="${b.id}|cash" aria-pressed="${c.pay==='cash'}">نقدي</button></div>`:''}
+    <div class="row2" style="margin:0"><button class="pri" data-a="next" data-v="${b.id}" ${b.on?'':'disabled'}>${c?'انتهى · التالي':'استدعِ التالي'}</button>${c?`<button data-a="noshow" data-v="${b.id}">لم يحضر</button>`:''}</div>
+    <p class="sm mut" style="margin:10px 0 0">سرعته الفعلية: ${Math.round(b.f*100)}% من الوقت القياسي</p></div>`}).join('');
+  const w=waiting();
+  $('b-sum').textContent=w.length?`${w.length} في الانتظار · ينضم الجديد بعد حوالي ${P.newWait??'—'} دقيقة`:'لا أحد في الانتظار';
+  $('b-queue').innerHTML=w.map((k,i)=>{const e=P.res[k.id].eta;return `<li><span class="num">${k.num}</span>
+    <div><b>${esc(k.name)}</b> ${k.appt?'<span class="tag" style="background:var(--bsoft);color:var(--blue)">موعد '+k.appt+'</span> ':''}${k.src==='remote'?'<span class="tag">من البيت</span> ':''}<span class="sm mut">· ${svc(k.sv).ar}${k.bar?' · عند '+esc(bar(k.bar).name):''}</span><div class="sm">${k.phone?waA(k.phone,'near',{name:k.name,num:k.num},k.lang||'ar','واتساب: اقترب دورك'):''}<span class="eta" style="color:var(--blue)">${e===null?'لا حلاق متاح':'~'+e+' دقيقة'}</span><span class="mut"> · انضم ${hm(k.at)}${k.phone?' · 📱':''}</span></div></div>
+    <div class="acts"><button data-a="up" data-v="${k.id}" aria-label="قدّم ${esc(k.name)}" ${i?'':'disabled'}>▲</button><button data-a="down" data-v="${k.id}" aria-label="أخّر ${esc(k.name)}" ${i<w.length-1?'':'disabled'}>▼</button><button data-a="rm" data-v="${k.id}" aria-label="احذف ${esc(k.name)}">✕</button></div></li>`}).join('');
+  {const td=dkey(new Date(now())),sl=slotsFor(td),nowM=new Date(now()).getHours()*60+new Date(now()).getMinutes(),cols=S.barbers.filter(b=>!b.off);
+   const rows=sl.filter(t=>tm(t)+30>nowM);
+   if(!rows.length){$('b-day').innerHTML='<tr><td class="mut">انتهى دوام اليوم</td></tr>'}else{
+   const cell=(b,t)=>{const x=tm(t),o=[];
+     const c=S.q.find(k=>k.id===b.cur);if(c&&x<=nowM&&nowM<x+30)o.push(`<span class="ev sv">الآن #${c.num} ${esc(c.name)}</span>`);
+     S.appts.filter(a=>a.day===td&&a.bar===b.id&&a.st==='booked').forEach(a=>{const s0=tm(a.time),e0=s0+len(a.sv)*30;if(x===s0)o.push(`<span class="ev ap">${esc(a.name)} · ${svc(a.sv).ar}</span>`);else if(x>s0&&x<e0)o.push(`<span class="ev ap ct">↳ ${esc(a.name)}</span>`)});
+     waiting().forEach(k=>{const r=P.res[k.id];if(r&&r.b===b.id&&r.eta!==null){const st=nowM+r.eta;if(st>=x&&st<x+30)o.push(`<span class="ev q">#${k.num} ${esc(k.name)}</span>`)}});
+     return o.join('')||'<span class="mut sm">—</span>'};
+   $('b-day').innerHTML=`<thead><tr><th>الوقت</th>${cols.map(b=>`<th>${esc(b.name)}${b.on?'':' <span class="sm mut">(استراحة)</span>'}</th>`).join('')}</tr></thead><tbody>`+rows.map(t=>`<tr class="${tm(t)<=nowM&&nowM<tm(t)+30?'nowr':''}"><td><b>${t}</b></td>${cols.map(b=>`<td>${cell(b,t)}</td>`).join('')}</tr>`).join('')+'</tbody>'}}
+  const done=S.q.filter(k=>k.st==='done'),served=S.q.filter(k=>k.start),rev=done.reduce((a,k)=>a+svc(k.sv).price,0);
+  const avgW=served.length?Math.round(served.reduce((a,k)=>a+(k.start-k.at),0)/served.length/M):0;
+  const per=S.barbers.map(b=>({b,...share(b)})),mx=Math.max(1,...per.map(p=>Math.max(p.r,p.shop)));
+  const tb=r2(per.reduce((a,p)=>a+p.bar,0)),ts=r2(per.reduce((a,p)=>a+p.shop,0));
+  $('b-stats').innerHTML=`<div class="kv"><span>عملاء انتهت خدمتهم</span><b>${done.length}</b></div><div class="kv"><span>الدخل التقديري</span><b>${rev} €</b></div>
+  <div class="kv"><span>حصة الحلاقين</span><b style="color:var(--blue)">${tb} €</b></div><div class="kv"><span>حصة الصالون (مع الإيجارات)</span><b style="color:var(--red)">${ts} €</b></div>
+  <div class="kv"><span>لم يحضروا</span><b>${S.q.filter(k=>k.st==='noshow').length}</b></div><div class="kv"><span>متوسط الانتظار</span><b>${avgW} دقيقة</b></div>
+  ${per.map(p=>`<div class="kv" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(p.b.name)} · ${p.n} عملاء · ${p.b.model==='owner'?'صاحب الصالون':p.b.model==='rent'?'إيجار '+p.b.rent+' €':p.b.pct+'%'}</span><b>${p.r} €</b></div>
+    <div class="split" aria-label="للحلاق ${p.bar} €، للصالون ${p.shop} €"><i class="sb" style="width:${Math.max(0,p.bar)/mx*100}%"></i><i class="ss" style="width:${p.shop/mx*100}%"></i></div></div>`).join('')}
+  <div class="key"><span>للحلاق</span><span class="s">للصالون</span></div>`;
+  buildTeam();$('own-cuts').checked=S.barbers.some(b=>b.model==='owner');
+  per.forEach(p=>{const el=$('tm-'+p.b.id);if(el)el.innerHTML=`${p.n} عملاء · دخل <b>${p.r} €</b><br>للحلاق <b style="color:var(--blue)">${p.bar} €</b> · للصالون <b style="color:var(--red)">${p.shop} €</b>`});
+  per.forEach(p=>{const el=$('tm-'+p.b.id);if(el&&p.b.model==='rent')el.innerHTML=`${p.n} عملاء · دخل <b>${p.r} €</b><br>${p.bar<0?`للصالون <b style="color:var(--red)">${p.shop} €</b> إيجار · <span class="tag">باقي عليه من الإيجار: ${r2(-p.bar)} €</span>`:`غطّى الإيجار (${p.shop} €) · له <b style="color:var(--blue)">${p.bar} €</b>`}`});
+  const td=dkey(new Date(now())),ta=S.appts.filter(a=>a.day===td).sort((a,b)=>a.time.localeCompare(b.time));
+  const up=S.appts.filter(a=>a.day>td&&a.st==='booked').sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time)),later=up.length;
+  const wa2=a=>{const o={name:a.name,day:dayLabel(a.day,a.lang||'ar'),time:a.time,bar:a.bar&&bar(a.bar)?bar(a.bar).name:''},lg=a.lang||'ar';return a.phone?`<div style="margin-top:4px">${waA(a.phone,'conf',o,lg,'واتساب: تأكيد')}${waA(a.phone,'rem',o,lg,'واتساب: تذكير')}</div>`:'<div class="sm mut">بدون رقم جوال</div>'};
+  $('b-appts').innerHTML=(ta.map(a=>`<li><b>${a.time}</b> · ${esc(a.name)} · ${svc(a.sv).ar}${a.bar&&bar(a.bar)?' · '+esc(bar(a.bar).name):''} · <span class="mut">${a.st==='booked'?'محجوز':a.st==='queued'?'دخل الطابور':'أُلغي'}</span>${a.st==='booked'?wa2(a):''}</li>`).join('')||'<li class="mut">لا مواعيد اليوم</li>')+(later?`<li style="font-weight:600;border-top:2px solid var(--line)">المواعيد القادمة (${later})</li>`+up.slice(0,12).map(a=>`<li><b>${dayLabel(a.day,'ar')} · ${a.time}</b> · ${esc(a.name)} · ${svc(a.sv).ar}${a.bar&&bar(a.bar)?' · '+esc(bar(a.bar).name):''}${wa2(a)}</li>`).join(''):'');
+  $('b-hist').innerHTML=(S.hist||[]).length?'<p style="font-weight:600;margin:8px 0 0">الأيام السابقة</p>'+S.hist.slice(0,7).map(h=>`<div class="kv"><span>${new Date(h.t).toLocaleDateString('ar-u-nu-latn',{weekday:'short',day:'numeric',month:'short'})} · ${h.n} عملاء · للصالون ${h.shop} €</span><b>${h.rev} €</b></div>`).join(''):'';
+  $('b-log').innerHTML=S.log.slice(0,30).map(l=>`<li><span class="mut">${hm(l.t)}</span> · ${esc(l.m)}</li>`).join('')||'<li class="mut">لا رسائل بعد</li>';
+}
+function renderScreen(P){
+  $('s-now').innerHTML=S.barbers.filter(b=>b.on).map(b=>{const c=S.q.find(k=>k.id===b.cur);return `<div><div style="color:#9aa3b8">${esc(b.name)}</div>${c?`<div class="num">${c.num}</div>`:'<div class="num" style="font-size:32px;color:#9aa3b8;margin-top:14px">فارغ</div>'}</div>`}).join('');
+  $('s-next').innerHTML=waiting().slice(0,6).map(k=>`<span>${k.num}</span>`).join('')||'<span style="background:#181c28">لا أحد</span>';
+  $('s-wait').textContent=P.newWait===null?'—':`~${P.newWait} دقيقة`;
+}
+const waNum=p=>{let d=String(p||'').replace(/\D/g,'');if(!d)return'';if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='358'+d.slice(1);return d.length>=8?d:''};
+const shopLink=()=>'jonoon.fi/'+((S.shop.name||'salon').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'salon');
+const WT={
+ ar:{conf:x=>`مرحباً ${x.name}، تم تأكيد موعدك في ${x.shop} يوم ${x.day} الساعة ${x.time} مع ${x.bar}. للإلغاء أو التعديل: ${x.link}`,rem:x=>`تذكير: موعدك في ${x.shop} يوم ${x.day} الساعة ${x.time} مع ${x.bar}. للإلغاء: ${x.link}`,near:x=>`${x.name}، اقترب دورك في ${x.shop} (رقمك ${x.num}). تفضل بالعودة الآن.`},
+ fi:{conf:x=>`Hei ${x.name}! Aikasi on vahvistettu: ${x.shop}, ${x.day} klo ${x.time}, parturi ${x.bar}. Peruutus tai muutos: ${x.link}`,rem:x=>`Muistutus: aikasi ${x.shop}, ${x.day} klo ${x.time} (${x.bar}). Peruutus: ${x.link}`,near:x=>`${x.name}, vuorosi lähestyy: ${x.shop} (numero ${x.num}). Tule nyt.`},
+ en:{conf:x=>`Hi ${x.name}, your appointment at ${x.shop} is confirmed for ${x.day} at ${x.time} with ${x.bar}. To cancel or change: ${x.link}`,rem:x=>`Reminder: your appointment at ${x.shop} on ${x.day} at ${x.time} with ${x.bar}. To cancel: ${x.link}`,near:x=>`${x.name}, your turn at ${x.shop} is coming up (number ${x.num}). Please come back now.`}};
+function waA(phone,kind,o,lg,label){const n=waNum(phone);if(!n)return'';const L=WT[lg]||WT.ar;const t=L[kind]({shop:S.shop.name||'',link:shopLink(),...o});return `<a class="wa" href="https://wa.me/${n}?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">${label}</a>`}
+function brStats(d){return withS(d,()=>{const t=new Date(now()),d0=new Date(t.getFullYear(),t.getMonth(),t.getDate()).getTime(),g=(t.getDay()+6)%7,w0=d0-g*DAY,m0=new Date(t.getFullYear(),t.getMonth(),1).getTime();
+  const A=[...(S.arch||[]),...S.q].filter(k=>k.st==='done'),rev=f=>r2(A.filter(k=>k.end>=f).reduce((a,k)=>a+svc(k.sv).price,0));
+  return{name:S.shop.name||'فرع',wait:waiting().length,serving:S.barbers.filter(b=>b.cur).length,barbers:S.barbers.filter(b=>!b.off).length,nw:plan().newWait,td:A.filter(k=>k.end>=d0).length,rd:rev(d0),rw:rev(w0),rm:rev(m0)}})}
+let brArm=null;
+function renderBranches(){if(!$('br-table'))return;const rows=DB.list.map(x=>({id:x.id,...brStats(DB.data[x.id])})),sum=k=>r2(rows.reduce((a,r)=>a+r[k],0));
+  $('br-kpi').innerHTML=[['عدد الفروع',rows.length],['ينتظرون الآن',sum('wait')],['دخل اليوم',eur(sum('rd'))],['دخل الأسبوع',eur(sum('rw'))],['دخل الشهر',eur(sum('rm'))]].map(([l,v])=>`<div><span class="sm mut">${l}</span><b>${v}</b></div>`).join('');
+  $('br-table').innerHTML=`<thead><tr><th>الفرع</th><th>حلاقون</th><th>ينتظرون</th><th>على الكراسي</th><th>انتظار جديد</th><th>عملاء اليوم</th><th>اليوم</th><th>الأسبوع</th><th>الشهر</th><th></th></tr></thead><tbody>`+
+   rows.map(r=>`<tr${r.id===brCur?' style="background:var(--soft)"':''}><td><b>${esc(r.name)}</b>${r.id===brCur?' <span class="tag">المفتوح الآن</span>':''}</td><td class="n">${r.barbers}</td><td class="n">${r.wait}</td><td class="n">${r.serving}</td><td class="n">${r.nw===null?'—':'~'+r.nw+' د'}</td><td class="n">${r.td}</td><td class="n">${eur(r.rd)}</td><td class="n">${eur(r.rw)}</td><td class="n">${eur(r.rm)}</td><td><div style="display:flex;gap:6px"><button type="button" data-a="brgo" data-v="${r.id}">افتح</button>${rows.length>1?`<button type="button" data-a="brdel" data-v="${r.id}">${brArm===r.id?'اضغط مرة ثانية':'احذف'}</button>`:''}</div></td></tr>`).join('')+
+   `<tr><td><b>المجموع</b></td><td></td><td class="n"><b>${sum('wait')}</b></td><td></td><td></td><td class="n"><b>${sum('td')}</b></td><td class="n"><b>${eur(sum('rd'))}</b></td><td class="n"><b>${eur(sum('rw'))}</b></td><td class="n"><b>${eur(sum('rm'))}</b></td><td></td></tr></tbody>`;
+  const sel=$('br-sel');if(document.activeElement!==sel){sel.innerHTML=DB.list.map(x=>`<option value="${x.id}">${esc(DB.data[x.id].shop.name||'فرع')}</option>`).join('');sel.value=brCur}
+  const lk=window.__LOCK||'';sel.hidden=DB.list.length<2||lk==='customer'||lk==='screen'}
+function goBranch(id){if(!DB.data[id])return;DB.data[brCur]=S;brCur=id;ssSet('br',id);S=DB.data[id];SV=S.services;sig='';hsig='';ssig='';selTime=null;selBar='';buildForm();fillWsv();check();save()}
+let wOff=0,pType='w',meBar=ssGet('mebar'),mePer='d';
+function meRange(){const d=new Date(now()),t0=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  if(mePer==='w'){const g=(d.getDay()+6)%7,s0=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()-g);return[s0.getTime(),new Date(s0.getFullYear(),s0.getMonth(),s0.getDate()+7).getTime()]}
+  if(mePer==='m')return[new Date(d.getFullYear(),d.getMonth(),1).getTime(),new Date(d.getFullYear(),d.getMonth()+1,1).getTime()];
+  if(mePer==='c'){const f=$('me-from').value||dkey(t0),to=$('me-to').value||dkey(t0),a=dMs(f),b=dMs(to);return[Math.min(a,b),Math.max(a,b)+DAY]}
+  return[t0.getTime(),t0.getTime()+DAY]}
+function meData(b,ws,we){const T=[],L=[];let rent=0,days=0;const multi=DB.list.length>1;
+  for(const x of DB.list){const d=DB.data[x.id],bb=x.id===brCur?b:d.barbers.find(y=>y.name.trim()===b.name.trim()&&String(y.pin)===String(b.pin));if(!bb)continue;
+    withS(d,()=>{const ks=[...(S.arch||[]),...S.q].filter(k=>k.st==='done'&&k.by===bb.id&&k.end>=ws&&k.end<we);
+      ks.forEach(k=>T.push({end:k.end,name:k.name,svn:svc(k.sv).ar,price:svc(k.sv).price,pay:k.pay,share:kShare(bb,k),br:multi?S.shop.name:''}));
+      const dd=new Set(ks.map(k=>dkey(new Date(k.end)))).size;days+=dd;if(bb.model==='rent')rent+=dd*(+bb.rent||0);
+      S.led.filter(y=>y.bar===bb.id&&dMs(y.date)>=ws&&dMs(y.date)<we).forEach(y=>L.push({...y,br:multi?S.shop.name:''}))})}
+  T.sort((x,y)=>y.end-x.end);const r=r2(T.reduce((a,k)=>a+k.price,0)),share=r2(T.reduce((a,k)=>a+k.share,0)),sm=t=>r2(L.filter(x=>x.type===t).reduce((a,x)=>a+x.amt,0));
+  rent=r2(rent);const adv=sm('adv'),buy=sm('buy'),paid=sm('pay');
+  return{T,L,r,days,share,rent,adv,buy,paid,bal:r2(share-rent-adv-buy-paid)}}
+const kShare=(b,k)=>b.model==='pct'?r2(svc(k.sv).price*b.pct/100):b.model==='rent'?svc(k.sv).price:0;
+function renderMe(P){
+  if(!$('me-main'))return;const b=bar(meBar);
+  $('me-login').hidden=!!b;$('me-main').hidden=!b;
+  if(!b){const sel=$('me-bar'),cur=sel.value;sel.innerHTML=S.barbers.filter(x=>!x.off).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');if([...sel.options].some(o=>o.value===cur))sel.value=cur;return}
+  $('me-hi').textContent='مرحباً '+b.name;$('me-model').textContent=(DB.list.length>1?'حسابك من كل الفروع التي تعمل فيها · ':'')+(b.model==='owner'?'صاحب المحل':b.model==='rent'?`إيجار كرسي ${b.rent} € يومياً`:`نسبتك ${b.pct}% من دخلك`);
+  const c=S.q.find(k=>k.id===b.cur);
+  $('me-now').innerHTML=`<div class="top" style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:18px">كرسيّ</h3><button class="pill${b.on?' on':''}" data-a="tog" data-v="${b.id}">${b.on?'حاضر':'استراحة'}</button></div>
+    <div class="now">${c?`<span class="num">${c.num}</span><div><b>${esc(c.name)}</b><div class="sm mut">${svc(c.sv).ar} · منذ ${Math.max(0,Math.round((now()-c.start)/M))} دقيقة</div></div>`:'<span class="mut">الكرسي فارغ</span>'}</div>
+    ${c?`<div class="pay">الدفع: <button data-a="pay" data-v="${b.id}|card" aria-pressed="${(c.pay||'card')==='card'}">بطاقة</button><button data-a="pay" data-v="${b.id}|cash" aria-pressed="${c.pay==='cash'}">نقدي</button></div>`:''}
+    <div class="row2" style="margin:0"><button class="pri" data-a="next" data-v="${b.id}" ${b.on?'':'disabled'}>${c?'انتهى · التالي':'استدعِ التالي'}</button>${c?`<button data-a="noshow" data-v="${b.id}">لم يحضر</button>`:''}</div>`;
+  const td=dkey(new Date(now())),mine=waiting().filter(k=>k.bar===b.id||(P.res[k.id]&&P.res[k.id].b===b.id));
+  const ap=S.appts.filter(a=>a.day===td&&a.bar===b.id&&a.st==='booked').sort((x,y)=>x.time.localeCompare(y.time));
+  $('me-q').innerHTML=mine.map(k=>`<li><b>#${k.num}</b> ${esc(k.name)} · ${svc(k.sv).ar} · <span style="color:var(--blue)">~${P.res[k.id].eta??'—'} دقيقة</span>${k.bar===b.id?' · <span class="tag">طلبك بالاسم</span>':''}</li>`).join('')+ap.map(a=>`<li><b>${a.time}</b> موعد · ${esc(a.name)} · ${svc(a.sv).ar}</li>`).join('')||'<li class="mut">لا أحد في قائمتك الآن</li>';
+  document.querySelectorAll('[data-a=mep]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===mePer));$('me-cust').hidden=mePer!=='c';
+  const [ws,we]=meRange(),D=meData(b,ws,we);
+  $('me-range').textContent=`الفترة: ${fmtD(ws)}${we-ws>DAY?' – '+fmtD(we-DAY):''}`;
+  $('me-kpi').innerHTML=[['عملائي',D.T.length],['دخلي',eur(D.r)],['حصتي',b.model==='owner'?'للمحل':eur(D.share)],['الإيجار',eur(D.rent)],['سُلف ومشتريات',eur(D.adv+D.buy)],['استلمت',eur(D.paid)],['الرصيد',eur(D.bal)]].filter((x,i)=>b.model!=='owner'||i<2).map(([l,v])=>`<div><span class="sm mut">${l}</span><b>${v}</b></div>`).join('');
+  $('me-list').innerHTML=D.T.length?`<thead><tr><th>التاريخ</th><th>الساعة</th><th>العميل</th><th>الخدمة</th><th>السعر</th><th>الدفع</th><th>حصتي</th></tr></thead><tbody>`+D.T.slice(0,300).map(k=>{const t=new Date(k.end);return `<tr><td>${fmtD(k.end)}</td><td>${p2(t.getHours())}:${p2(t.getMinutes())}</td><td>${esc(k.name)}${k.br?' <span class="sm mut">· '+esc(k.br)+'</span>':''}</td><td>${k.svn}</td><td class="n">${num(k.price)}</td><td>${k.pay==='cash'?'نقدي':'بطاقة'}</td><td class="n">${num(k.share)}</td></tr>`}).join('')+'</tbody>':'<tr><td class="mut">لا عملاء في هذه الفترة</td></tr>';
+  const tl={pay:'دفعة استلمتها',adv:'سُلفة',buy:'مشتريات'};
+  $('me-led').innerHTML=D.L.map(x=>`<li>${x.date.split('-').reverse().join('.')} · ${tl[x.type]} <b>${eur(x.amt)}</b>${x.note?' · '+esc(x.note):''}${x.br?' · <span class="mut">'+esc(x.br)+'</span>':''}</li>`).join('')||'<li class="mut">لا حركات في هذه الفترة</li>';
+}
+function meReport(){const b=bar(meBar);if(!b)return'';const [ws,we]=meRange(),D=meData(b,ws,we),row=(a,v)=>`<tr><td>${a}</td><td style="text-align:end">${v}</td></tr>`;
+  return `<div class="rp"><h1>كشف حساب الحلاق</h1><p>${esc(b.name)} · ${esc(S.shop.name)} · ${b.model==='rent'?'إيجار كرسي '+b.rent+' € يومياً':b.model==='owner'?'صاحب المحل':'نسبة '+b.pct+'%'}<br>الفترة: ${fmtD(ws)} – ${fmtD(we-DAY)}</p>
+  <table>${row('عدد العملاء',D.T.length)}${row('الدخل',eur(D.r))}${row('الحصة',eur(D.share))}${row('الإيجار ('+D.days+' أيام عمل)',eur(D.rent))}${row('السُّلف',eur(D.adv))}${row('المشتريات',eur(D.buy))}${row('ما استلمه',eur(D.paid))}${row('<b>الرصيد</b>','<b>'+eur(D.bal)+'</b>')}</table>
+  <h2>العملاء</h2><table><tr><th>التاريخ</th><th>العميل</th><th>الخدمة</th><th>السعر</th><th>الدفع</th><th>الحصة</th></tr>${D.T.map(k=>`<tr><td>${fmtD(k.end)}</td><td>${esc(k.name)}${k.br?' ('+esc(k.br)+')':''}</td><td>${k.svn}</td><td>${eur(k.price)}</td><td>${k.pay==='cash'?'نقدي':'بطاقة'}</td><td>${eur(k.share)}</td></tr>`).join('')}</table>
+  <p style="margin-top:24pt">توقيع الحلاق: ____________ &nbsp; توقيع صاحب المحل: ____________ &nbsp; التاريخ: ____________</p></div>`}
+
+const DAY=864e5,num=x=>r2(+x||0),eur=x=>num(x).toFixed(2)+' €';
+const dMs=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).getTime()};
+const pRange=()=>{const d=new Date(now());if(pType==='m'){return[new Date(d.getFullYear(),d.getMonth()+wOff,1).getTime(),new Date(d.getFullYear(),d.getMonth()+wOff+1,1).getTime()]}const g=(d.getDay()+6)%7,s0=new Date(d.getFullYear(),d.getMonth(),d.getDate()-g+wOff*7);return[s0.getTime(),new Date(s0.getFullYear(),s0.getMonth(),s0.getDate()+7).getTime()]};
+const fmtD=ms=>{const d=new Date(ms);return `${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`};
+const vatOf=(gross,rate)=>r2(gross*rate/(100+rate));
+function weekData(ws,we){
+  const inW=k=>{const t=dMs(k);return t>=ws&&t<we};
+  const T=[...(S.arch||[]),...S.q].filter(k=>k.st==='done'&&k.end>=ws&&k.end<we);
+  const per=S.barbers.map(b=>{const d=T.filter(k=>k.by===b.id),r=d.reduce((a,k)=>a+svc(k.sv).price,0),days=new Set(d.map(k=>dkey(new Date(k.end)))).size;
+    const L=S.led.filter(x=>x.bar===b.id&&inW(x.date)),sum=t=>r2(L.filter(x=>x.type===t).reduce((a,x)=>a+x.amt,0));
+    const share=b.model==='pct'?r2(r*b.pct/100):b.model==='rent'?r:0,rent=b.model==='rent'?r2(days*(+b.rent||0)):0,adv=sum('adv'),buy=sum('buy'),paid=sum('pay');
+    return{b,n:d.length,r,days,share,rent,adv,buy,paid,bal:r2(share-rent-adv-buy-paid)}});
+  const own=T.filter(k=>{const b=bar(k.by);return !b||b.model!=='rent'}),rentT=T.filter(k=>{const b=bar(k.by);return b&&b.model==='rent'});
+  const sales=r2(own.reduce((a,k)=>a+svc(k.sv).price,0)),card=r2(own.filter(k=>k.pay!=='cash').reduce((a,k)=>a+svc(k.sv).price,0));
+  const rents=r2(per.reduce((a,p)=>a+p.rent,0)),pctShares=r2(per.filter(p=>p.b.model==='pct').reduce((a,p)=>a+p.share,0));
+  const exp=S.exp.filter(x=>inW(x.date)).sort((a,b)=>a.date.localeCompare(b.date)),expT=r2(exp.reduce((a,x)=>a+x.amt,0)),expV=r2(exp.reduce((a,x)=>a+vatOf(x.amt,x.vat),0));
+  return{ws,we,T,per,sales,card,cash:r2(sales-card),vat:vatOf(sales,S.rate),rentSales:r2(rentT.reduce((a,k)=>a+svc(k.sv).price,0)),rents,pctShares,exp,expT,expV,net:r2(sales-pctShares+rents-expT)};
+}
+function renderAccounts(){
+  if(!$('a-week'))return;const W=weekData(...pRange());document.querySelectorAll('[data-a=ptype]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===pType));
+  $('a-week').textContent=pType==='m'?new Date(W.ws).toLocaleDateString('ar-u-nu-latn',{month:'long',year:'numeric'}):`${fmtD(W.ws)} – ${fmtD(W.we-DAY)}`;
+  $('a-kpi').innerHTML=[['مبيعات الصالون',eur(W.sales)],['منها ALV '+S.rate+'%',eur(W.vat)],['بطاقة / نقدي',`${num(W.card)} / ${num(W.cash)}`],['إيجارات الكراسي',eur(W.rents)],['المصاريف',eur(W.expT)],['يبقى لصاحب المحل (تقديري)',eur(W.net)]].map(([l,v])=>`<div><span class="sm mut">${l}</span><b>${v}</b></div>`).join('');
+  $('a-workers').innerHTML=`<thead><tr><th>العامل</th><th>عملاء</th><th>الدخل</th><th>له</th><th>إيجار</th><th>سُلف</th><th>مشتريات</th><th>دُفع له</th><th>الرصيد</th></tr></thead><tbody>`+
+    W.per.filter(p=>p.b.model!=='owner').map(p=>`<tr><td>${esc(p.b.name)} <span class="sm mut">${p.b.model==='rent'?'إيجار':p.b.pct+'%'}</span></td><td class="n">${p.n}</td><td class="n">${num(p.r)}</td><td class="n">${num(p.share)}</td><td class="n">${num(p.rent)}</td><td class="n">${num(p.adv)}</td><td class="n">${num(p.buy)}</td><td class="n">${num(p.paid)}</td><td class="n"><b style="color:${p.bal<0?'var(--red)':'var(--ok)'}">${num(p.bal)}</b></td></tr>`).join('')+'</tbody>';
+  const sel=$('l-bar'),cur=sel.value;sel.innerHTML=S.barbers.filter(b=>b.model!=='owner').map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');if([...sel.options].some(o=>o.value===cur))sel.value=cur;
+  const tl={pay:'دفعة استلمها',adv:'سُلفة',buy:'مشتريات'};
+  const L=S.led.filter(x=>{const t=dMs(x.date);return t>=W.ws&&t<W.we});
+  $('a-led').innerHTML=L.map(x=>`<li style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>${x.date.split('-').reverse().join('.')} · ${esc(bar(x.bar)?bar(x.bar).name:'—')} · ${tl[x.type]} <b>${eur(x.amt)}</b>${x.note?' · '+esc(x.note):''}</span><button data-a="delled" data-v="${x.id}" aria-label="احذف">✕</button></li>`).join('')||'<li class="mut">لا حركات هذا الأسبوع</li>';
+  $('a-exp').innerHTML=W.exp.map((x,i)=>`<li>${x.img?`<img src="${x.img}" alt="فاتورة ${esc(x.desc)}">`:'<span class="noimg">بلا فاتورة</span>'}<div><b>${i+1}. ${esc(x.desc)}</b><div class="sm mut">${x.date.split('-').reverse().join('.')} · ${esc(x.cat)} · ALV ${x.vat}% (${eur(vatOf(x.amt,x.vat))})</div></div><div style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">${eur(x.amt)}</b><button data-a="delexp" data-v="${x.id}" aria-label="احذف">✕</button></div></li>`).join('')||'<li class="mut" style="display:block">لا مصاريف هذا الأسبوع</li>';
+  if(!$('l-date').value)$('l-date').value=dkey(new Date(now()));if(!$('e-date').value)$('e-date').value=dkey(new Date(now()));
+}
+const RT={
+ ar:{wk:'تقرير أسبوعي للمحاسب',mo:'تقرير شهري للمحاسب',per:'الفترة',acc:'المحاسب',s1:'1. المبيعات',sales:'مبيعات الصالون شاملة الضريبة',vat:'ضريبة القيمة المضافة ALV',card:'منها بالبطاقة',cash:'منها نقداً',pct:'حصص الحلاقين بالنسبة',rents:'إيجارات الكراسي المستحقة للصالون',rentS:'مبيعات حلاقين مستأجرين (ليست دخل الصالون)',exp:'المصاريف',net:'يبقى لصاحب المحل (تقديري، قبل الضرائب)',s2:'2. العاملون',wh:['العامل','عملاء','الدخل','له','إيجار','سُلف','مشتريات','دُفع له','الرصيد'],rentM:'إيجار كرسي',s3:'3. المصاريف والمشتريات',eh:['#','التاريخ','البيان','التصنيف','المبلغ','ALV','الفاتورة'],page:'صفحة',missing:'غير مرفقة',total:'المجموع',att:'الفواتير المرفقة',of:'من',miss:'فواتير ناقصة',sign:'أعدّه: ____________________ &nbsp; التوقيع: ____________ &nbsp; التاريخ: ____________',rc:'فاتورة السطر',cat:x=>x},
+ fi:{wk:'Viikkoraportti kirjanpitäjälle',mo:'Kuukausiraportti kirjanpitäjälle',per:'Ajanjakso',acc:'Kirjanpitäjä',s1:'1. Myynti',sales:'Liikkeen myynti (sis. ALV)',vat:'Arvonlisävero ALV',card:'josta kortilla',cash:'josta käteisellä',pct:'Parturien provisio-osuudet',rents:'Tuolivuokrat liikkeelle',rentS:'Vuokratuolien myynti (ei liikkeen tuloa)',exp:'Kulut',net:'Omistajalle jää (arvio, ennen veroja)',s2:'2. Työntekijät',wh:['Nimi','Asiakkaat','Myynti','Osuus','Vuokra','Ennakot','Ostot','Maksettu','Saldo'],rentM:'vuokratuoli',s3:'3. Kulut ja ostot',eh:['#','Pvm','Selite','Luokka','Summa','ALV','Tosite'],page:'sivu',missing:'puuttuu',total:'Yhteensä',att:'Tositteita liitteenä',of:'/',miss:'puuttuvia tositteita',sign:'Laatinut: ____________________ &nbsp; Allekirjoitus: ____________ &nbsp; Päivämäärä: ____________',rc:'Tosite rivi',cat:x=>({'منتجات ومستلزمات':'Tarvikkeet','إيجار المحل':'Liiketilan vuokra','كهرباء وماء':'Sähkö ja vesi','تنظيف':'Siivous','صيانة':'Huolto','تسويق':'Markkinointi','أخرى':'Muut'}[x]||x)}};
+function reportHTML(W,lg){
+  const L=RT[lg]||RT.ar,row=(a,b)=>`<tr><td>${a}</td><td style="text-align:end">${b}</td></tr>`,miss=W.exp.filter(x=>!x.img).length;let pg=1;
+  const pages=W.exp.map(x=>x.img?++pg:null),dd=x=>x.split('-').reverse().join('.'),mdl=p=>p.b.model==='rent'?L.rentM:p.b.pct+'%';
+  return `<div class="rp" dir="${lg==='ar'?'rtl':'ltr'}"><h1>${pType==='m'?L.mo:L.wk}</h1><p>${esc(S.shop.name)} · ${esc(S.shop.owner)} · ${esc([S.shop.addr,S.shop.city].filter(Boolean).join(', '))} · Y-tunnus: ${esc(S.shop.ytun)||'____________'}${S.shop.acc?' · '+L.acc+': '+esc(S.shop.acc):''}<br>${L.per}: ${fmtD(W.ws)} – ${fmtD(W.we-DAY)}</p>
+  <h2>${L.s1}</h2><table>${row(L.sales,eur(W.sales))}${row(L.vat+' '+S.rate+'%',eur(W.vat))}${row(L.card,eur(W.card))}${row(L.cash,eur(W.cash))}${row(L.pct,eur(W.pctShares))}${row(L.rents,eur(W.rents))}${row(L.rentS,eur(W.rentSales))}${row(L.exp,eur(W.expT))}${row(L.net,eur(W.net))}</table>
+  <h2>${L.s2}</h2><table><tr>${L.wh.map(h=>`<th>${h}</th>`).join('')}</tr>${W.per.filter(p=>p.b.model!=='owner').map(p=>`<tr><td>${esc(p.b.name)} (${mdl(p)})</td><td>${p.n}</td><td>${num(p.r)}</td><td>${num(p.share)}</td><td>${num(p.rent)}</td><td>${num(p.adv)}</td><td>${num(p.buy)}</td><td>${num(p.paid)}</td><td>${num(p.bal)}</td></tr>`).join('')}</table>
+  <h2>${L.s3}</h2><table><tr>${L.eh.map(h=>`<th>${h}</th>`).join('')}</tr>${W.exp.map((x,i)=>`<tr><td>${i+1}</td><td>${dd(x.date)}</td><td>${esc(x.desc)}</td><td>${esc(L.cat(x.cat))}</td><td>${eur(x.amt)}</td><td>${x.vat}% · ${eur(vatOf(x.amt,x.vat))}</td><td>${pages[i]?L.page+' '+pages[i]:'<b>'+L.missing+'</b>'}</td></tr>`).join('')}<tr><td colspan="4"><b>${L.total}</b></td><td><b>${eur(W.expT)}</b></td><td><b>${eur(W.expV)}</b></td><td></td></tr></table>
+  <p>${L.att}: ${W.exp.length-miss} ${L.of} ${W.exp.length}${miss?' · '+L.miss+': '+miss:''}</p><p style="margin-top:24pt">${L.sign}</p></div>`+
+  W.exp.map((x,i)=>x.img?`<div class="rp rc" dir="${lg==='ar'?'rtl':'ltr'}"><h2>${L.rc} ${i+1} · ${L.page} ${pages[i]}</h2><p>${dd(x.date)} · ${esc(x.desc)} · ${eur(x.amt)}</p><img src="${x.img}" alt=""></div>`:'').join('');
+}
+function csv(W,lg){
+  const L=RT[lg]||RT.ar,n=x=>num(x).toFixed(2).replace('.',','),q=v=>'"'+String(v).replace(/"/g,'""')+'"',out=[];
+  out.push([pType==='m'?L.mo:L.wk,fmtD(W.ws)+' - '+fmtD(W.we-DAY)].map(q).join(';'),q(S.shop.name)+';'+q('Y-tunnus '+(S.shop.ytun||'')),'');
+  [[L.sales,W.sales],[L.vat+' '+S.rate+'%',W.vat],[L.card,W.card],[L.cash,W.cash],[L.pct,W.pctShares],[L.rents,W.rents],[L.rentS,W.rentSales],[L.exp,W.expT],[L.net,W.net]].forEach(([a,b])=>out.push(q(a)+';'+n(b)));
+  out.push('',L.wh.map(q).join(';'));
+  W.per.filter(p=>p.b.model!=='owner').forEach(p=>out.push([q(p.b.name),p.n,n(p.r),n(p.share),n(p.rent),n(p.adv),n(p.buy),n(p.paid),n(p.bal)].join(';')));
+  out.push('',L.eh.map(q).join(';'));
+  W.exp.forEach((x,i)=>out.push([i+1,q(x.date),q(x.desc),q(L.cat(x.cat)),n(x.amt),q(x.vat+'% · '+n(vatOf(x.amt,x.vat))),q(x.img?'OK':L.missing)].join(';')));
+  return '﻿'+out.join('\r\n');
+}
+function shrink(file,max=1200){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const sc=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7))};im.src=fr.result};fr.readAsDataURL(file)})}
+const DN=['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'];let hsig='',ssig='';
+function renderSettings(){
+  if(!$('s-shop'))return;const sh=S.shop;
+  document.querySelectorAll('[data-s]').forEach(i=>{if(document.activeElement!==i)i.value=sh[i.dataset.s]||''});
+  $('s-logoimg').hidden=$('s-logodel').hidden=!sh.logo;if(sh.logo&&$('s-logoimg').src!==sh.logo)$('s-logoimg').src=sh.logo;
+  if(document.activeElement!==$('s-rate'))$('s-rate').value=S.rate;
+  const need=[['name','اسم المحل'],['owner','صاحب المحل'],['addr','العنوان'],['city','المدينة'],['ytun','Y-tunnus'],['phone','الهاتف'],['email','البريد'],['acc','بريد المحاسب'],['logo','الشعار']],miss=need.filter(([k])=>!String(sh[k]||'').trim());
+  $('s-prog').style.width=((need.length-miss.length)/need.length*100)+'%';
+  $('s-progt').textContent=miss.length?`اكتمل ${need.length-miss.length} من ${need.length} · ينقص: ${miss.map(x=>x[1]).join('، ')}`:'البيانات كاملة';
+  const hs=JSON.stringify(sh.hours);if(hs!==hsig&&!$('s-hours').contains(document.activeElement)){hsig=hs;
+    $('s-hours').innerHTML=sh.hours.map((h,i)=>`<div class="hrs"><b>${DN[i]}</b><input type="time" data-h="${i}|o" value="${h.o}" aria-label="يفتح ${DN[i]}" ${h.x?'disabled':''}><input type="time" data-h="${i}|c" value="${h.c}" aria-label="يغلق ${DN[i]}" ${h.x?'disabled':''}><label><input type="checkbox" data-h="${i}|x" ${h.x?'checked':''}> مغلق</label></div>`).join('')}
+  const ss=JSON.stringify(SV);if(ss!==ssig&&!$('s-svc').contains(document.activeElement)){ssig=ss;
+    $('s-svc').innerHTML=SV.filter(x=>!x.off).map(x=>`<div class="svr" data-svid="${x.id}"><label class="fld">الاسم بالعربية<input data-f="ar" value="${esc(x.ar)}"></label><label class="fld">بالفنلندية<input data-f="fi" dir="ltr" value="${esc(x.fi)}"></label><label class="fld">بالإنجليزية<input data-f="en" dir="ltr" value="${esc(x.en||'')}"></label><label class="fld">دقائق<input data-f="min" type="number" min="5" step="5" value="${x.min}"></label><label class="fld">السعر €<input data-f="price" type="number" min="0" step="0.5" value="${x.price}"></label><button type="button" data-a="delsv" data-v="${x.id}" aria-label="احذف ${esc(x.ar)}">✕</button></div>`).join('')}
+}
+const PAGE={branches:'الفروع',customer:'',barber:'شاشة الحلاق',screen:'شاشة الصالون',accounts:'الحسابات',settings:'الإعدادات',me:'حسابي'};
+function brand(){const n=S.shop.name||'صالونك',lg=S.shop.logo;
+  [['h-name','h-logo'],['s-name2','s-logo2']].forEach(([a,b])=>{const t=$(a),i=$(b);if(t)t.textContent=n;if(i){i.hidden=!lg;if(lg&&i.src!==lg)i.src=lg}});
+  const v=(window.__LOCK||(location.hash||'#customer').slice(1));document.title=n+(PAGE[v]?' · '+PAGE[v]:'')}
+function render(){
+  brand();
+  const P=plan();renderCustomer(P);renderBarber(P);renderScreen(P);renderAccounts();renderSettings();renderMe(P);renderBranches();
+  barOpts($('w-bar'),'أي حلاق متاح');
+  document.querySelectorAll('input[name=jm]').forEach(r=>r.checked=r.value===S.mode);$('autocall').checked=!!S.auto;
+  if(document.activeElement!==$('j-lim'))$('j-lim').value=S.lim;
+  $('j-lim').disabled=S.mode!=='limit';
+  $('jm-now').textContent=`ينتظر الآن من البيت: ${remoteN()}`+(S.mode==='limit'?` من ${S.lim}`:'');
+  $('clock').textContent='· الوقت في التجربة: '+hm(now());
+}
+const LOCK=window.__LOCK||'';
+if(LOCK)document.body.dataset.lock=LOCK;
+function route(){const h=LOCK||(location.hash||'#customer').slice(1),v=['customer','barber','screen','accounts','settings','me','branches'].includes(h)?h:'customer';
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
+  document.querySelectorAll('.tabs a').forEach(a=>a.getAttribute('href')==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
+
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x)return;const a=x.dataset.a,v=x.dataset.v;
+  if(a==='lang'){lang=v;try{sessionStorage.setItem(KEY+'lang',v)}catch(er){}buildForm();render();return}
+  if(a==='deact'){const b=bar(v);if(!b||b.cur)return;b.off=!b.off;if(b.off){b.on=false;S.q.forEach(k=>{if(k.st==='waiting'&&k.bar===v)k.bar=null})}else b.on=true;sig='';document.activeElement.blur();check();save();return}
+  if(a==='delb'){const b=bar(v);if(!b||b.cur)return;S.barbers=S.barbers.filter(x=>x!==b);S.q.forEach(k=>{if(k.st==='waiting'&&k.bar===v)k.bar=null});S.appts.forEach(x=>{if(x.bar===v)x.bar=null});sig='';check();save();return}
+  if(a==='src'){src=v;try{sessionStorage.setItem(KEY+'src',v)}catch(er){}render();return}
+  if(a==='later'){act('down',me);return}
+  if(a==='leave'){const k=S.q.find(k=>k.id===me);if(k)k.st='cancel';setMe(null);save();return}
+  if(a==='again'){setMe(null);setMyAppt(null);render();return}
+  if(a==='mode'){mode=v;ssSet('mode',v);render();return}
+  if(a==='pay'){const [bid,pm]=v.split('|'),b=bar(bid),c=b&&S.q.find(k=>k.id===b.cur);if(c){c.pay=pm;save()}return}
+  if(a==='wk'){wOff+=+v;render();return}
+  if(a==='brgo'){goBranch(v);return}
+  if(a==='brdel'){if(brArm!==v){brArm=v;render();setTimeout(()=>{if(brArm===v){brArm=null;render()}},3000);return}brArm=null;if(DB.list.length<2)return;DB.list=DB.list.filter(x=>x.id!==v);delete DB.data[v];if(brCur===v){brCur=DB.list[0].id;ssSet('br',brCur);S=DB.data[brCur];SV=S.services;sig='';hsig='';ssig='';buildForm();fillWsv()}save();return}
+  if(a==='mep'){mePer=v;render();return}
+  if(a==='ptype'){pType=v;wOff=0;render();return}
+  if(a==='delsv'){if(SV.filter(x=>!x.off).length<2){$('ns-err').textContent='يجب أن تبقى خدمة واحدة على الأقل';return}const x=SV.find(x=>x.id===v);if(x)x.off=true;ssig='';document.activeElement.blur();buildForm();fillWsv();save();return}
+  if(a==='delexp'){S.exp=S.exp.filter(x=>x.id!==v);save();return}
+  if(a==='delled'){S.led=S.led.filter(x=>x.id!==v);save();return}
+  if(a==='day'){selDay=v;selTime=null;render();return}
+  if(a==='selbar'){selBar=v;selTime=null;render();return}
+  if(a==='slot'){selTime=v;render();$('c-form').scrollIntoView({behavior:'smooth',block:'nearest'});return}
+  if(a==='cappt'){const A=S.appts.find(x=>x.id===myAppt);if(A)A.st='cancel';setMyAppt(null);save();return}
+  act(a,v)});
+const okC=()=>{if($('j-ok').checked)return true;$('j-err').textContent=T[lang].consentNeed;return false};
+$('c-form').addEventListener('submit',e=>{e.preventDefault();const n=$('j-name').value.trim();
+  if(mode==='appt'){if(!selTime||!slotFree(selDay,selTime)){selTime=null;render();return}if(!n){$('j-err').textContent=T[lang].need;$('j-name').focus();return}
+    if(!okC())return;
+    const sv=$('j-sv').value,fb=freeAt(selDay,selTime,len(sv)),want=$('j-bar').value,pick=want?fb.find(b=>b.id===want):fb[0];
+    if(!pick){$('j-err').textContent=T[lang].tooLong;return}
+    const a={id:'a'+Date.now(),lang,consent:now(),day:selDay,time:selTime,name:n,phone:$('j-phone').value.trim(),sv,bar:pick.id,st:'booked',tid:null};
+    S.appts.push(a);setMyAppt(a.id);selTime=null;$('j-ok').checked=false;$('j-name').value='';$('j-phone').value='';check();save();return}
+  if(blocked()){render();return}if(!n){$('j-err').textContent=T[lang].need;$('j-name').focus();return}
+  if(!okC())return;
+  const k=addTicket(n,$('j-phone').value.trim(),$('j-sv').value,$('j-bar').value,src);k.lang=lang;k.consent=now();setMe(k.id);$('j-ok').checked=false;$('j-name').value='';$('j-phone').value='';check();save()});
+$('w-form').addEventListener('submit',e=>{e.preventDefault();addTicket($('w-name').value.trim()||'زبون','',$('w-sv').value,$('w-bar').value);$('w-name').value='';check();save()});
+$('autocall').addEventListener('change',e=>{S.auto=e.target.checked;check();save()});
+$('jm').addEventListener('change',e=>{if(e.target.name==='jm')S.mode=e.target.value;if(e.target.id==='j-lim')S.lim=Math.min(20,Math.max(1,parseInt(e.target.value,10)||1));save()});
+$('team').addEventListener('change',e=>{const row=e.target.closest('[data-b]');if(!row)return;const b=bar(row.dataset.b),f=e.target.dataset.f;if(!b)return;
+  if(f==='name')b.name=e.target.value.trim()||b.name;
+  if(f==='pin')b.pin=e.target.value.trim()||b.pin;
+  if(f==='model'){b.model=e.target.value;sig='';save();buildTeam(true);return}
+  if(f==='val'){const n=Math.max(0,parseFloat(e.target.value)||0);if(b.model==='rent')b.rent=n;else b.pct=Math.min(100,n)}
+  save()});
+$('own-cuts').addEventListener('change',e=>{const o=S.barbers.find(b=>b.model==='owner');
+  if(e.target.checked&&!o)S.barbers.unshift({id:'b'+Date.now(),name:S.shop.owner||'صاحب المحل',on:true,cur:null,f:1,model:'owner',pct:100,rent:0});
+  if(!e.target.checked&&o){if(o.cur){e.target.checked=true;return}S.barbers=S.barbers.filter(b=>b!==o);S.q.forEach(k=>{if(k.st==='waiting'&&k.bar===o.id)k.bar=null});S.appts.forEach(x=>{if(x.bar===o.id)x.bar=null})}
+  sig='';save()});
+$('add-b').addEventListener('submit',e=>{e.preventDefault();const n=$('nb-name').value.trim();if(!n){$('nb-err').textContent='اكتب اسم الحلاق';return}
+  const m=$('nb-model').value,v=Math.max(0,parseFloat($('nb-val').value)||0);
+  S.barbers.push({id:'b'+Date.now(),name:n,on:true,cur:null,f:1,model:m,pct:m==='pct'?Math.min(100,v):50,rent:m==='rent'?v:40,pin:$('nb-pin').value.trim()||'0000'});$('nb-pin').value='';
+  $('nb-name').value='';$('nb-err').textContent='';sig='';save()});
+$('nb-name').oninput=()=>$('nb-err').textContent='';
+$('nb-model').onchange=e=>$('nb-val').value=e.target.value==='rent'?40:50;
+$('l-form').addEventListener('submit',e=>{e.preventDefault();const amt=parseFloat($('l-amt').value);if(!(amt>0)){$('l-err').textContent='اكتب مبلغاً صحيحاً';return}if(!$('l-bar').value){$('l-err').textContent='أضف عاملاً أولاً';return}
+  S.led.push({id:'l'+Date.now(),date:$('l-date').value||dkey(new Date(now())),bar:$('l-bar').value,type:$('l-type').value,amt:r2(amt),note:$('l-note').value.trim()});$('l-amt').value='';$('l-note').value='';$('l-err').textContent='';save()});
+$('e-form').addEventListener('submit',async e=>{e.preventDefault();const d=$('e-desc').value.trim(),amt=parseFloat($('e-amt').value),f=$('e-img').files[0];
+  if(!d){$('e-err').textContent='اكتب البيان';return}if(!(amt>0)){$('e-err').textContent='اكتب مبلغاً صحيحاً';return}
+  let img='';if(f){try{img=await shrink(f)}catch(er){$('e-err').textContent='تعذّرت قراءة الصورة';return}}
+  S.exp.push({id:'e'+Date.now(),date:$('e-date').value||dkey(new Date(now())),desc:d,cat:$('e-cat').value,amt:r2(amt),vat:Math.max(0,parseFloat($('e-vat').value)||0),img});
+  if(save()){$('e-desc').value='';$('e-amt').value='';$('e-img').value='';$('e-err').textContent=img?'':'أُضيف بدون صورة فاتورة. المحاسب يحتاجها.'}else{S.exp.pop();render()}});
+$('a-print').onclick=()=>{$('report').innerHTML=reportHTML(weekData(...pRange()),$('r-lang').value);try{window.print()}catch(er){}};
+$('a-csv').onclick=()=>{const W=weekData(...pRange()),u=URL.createObjectURL(new Blob([csv(W,$('r-lang').value)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=`${$('r-lang').value==='fi'?(pType==='m'?'kuukausiraportti':'viikkoraportti'):(pType==='m'?'تقرير-شهري':'تقرير-أسبوعي')}-${dkey(new Date(W.ws))}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('s-shop').addEventListener('submit',e=>e.preventDefault());
+$('s-shop').addEventListener('change',async e=>{const k=e.target.dataset.s;if(k){S.shop[k]=e.target.value.trim();save();return}
+  if(e.target.id==='s-logo'&&e.target.files[0]){try{S.shop.logo=await shrink(e.target.files[0],300);save()}catch(er){}e.target.value=''}});
+$('s-logodel').onclick=()=>{S.shop.logo='';save()};
+$('s-hours').addEventListener('change',e=>{const d=e.target.dataset.h;if(!d)return;const [i,f]=d.split('|'),h=S.shop.hours[+i];
+  if(f==='x')h.x=e.target.checked;else{const v=e.target.value;if(v)h[f]=v;if(tm(h.c)<=tm(h.o)){h.c=tt(Math.min(tm(h.o)+60,23*60+30))}}
+  hsig='';selTime=null;save()});
+$('s-svc').addEventListener('change',e=>{const row=e.target.closest('[data-svid]'),f=e.target.dataset.f;if(!row||!f)return;const x=SV.find(x=>x.id===row.dataset.svid);if(!x)return;
+  if(f==='min')x.min=Math.max(5,parseInt(e.target.value,10)||30);else if(f==='price')x.price=Math.max(0,parseFloat(e.target.value)||0);else x[f]=e.target.value.trim()||x[f];
+  buildForm();fillWsv();save()});
+$('ns-form').addEventListener('submit',e=>{e.preventDefault();const ar=$('ns-ar').value.trim(),pr=parseFloat($('ns-price').value);
+  if(!ar){$('ns-err').textContent='اكتب اسم الخدمة';return}if(!(pr>=0)){$('ns-err').textContent='اكتب السعر';return}
+  SV.push({id:'s'+Date.now(),ar,fi:$('ns-fi').value.trim()||ar,en:$('ns-en').value.trim()||$('ns-fi').value.trim()||ar,min:Math.max(5,parseInt($('ns-min').value,10)||30),price:pr});
+  $('ns-ar').value='';$('ns-fi').value='';$('ns-en').value='';$('ns-price').value='';$('ns-err').textContent='';ssig='';buildForm();fillWsv();save()});
+$('s-rate').addEventListener('change',e=>{S.rate=Math.max(0,parseFloat(e.target.value)||0);save()});
+let deferredInstall=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(standalone())$('inst').hidden=true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});
+addEventListener('appinstalled',()=>{$('inst').hidden=true;$('inst-help').hidden=true});
+$('inst-btn').onclick=async()=>{
+  if(deferredInstall){deferredInstall.prompt();try{await deferredInstall.userChoice}catch(er){}deferredInstall=null;return}
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(ua.includes('Mac')&&'ontouchend' in document),local=location.protocol==='file:';
+  $('inst-body').innerHTML=(local?'<p class="note" style="margin:8px 0 0">أنت تفتح ملفاً محفوظاً على الجهاز. التثبيت يعمل عندما يكون الموقع على الإنترنت برابط https. هذه الخطوات التي سيراها عملاؤك:</p>':'')+
+    (ios?'<p style="margin:8px 0 0"><b>آيفون وآيباد (Safari):</b></p><ol><li>اضغط زر المشاركة <b>⬆</b> أسفل الشاشة.</li><li>اختر <b>"إضافة إلى الشاشة الرئيسية"</b>.</li><li>اضغط <b>"إضافة"</b>.</li></ol>'
+    :'<p style="margin:8px 0 0"><b>أندرويد (Chrome):</b></p><ol><li>اضغط <b>⋮</b> أعلى المتصفح.</li><li>اختر <b>"تثبيت التطبيق"</b> أو <b>"إضافة إلى الشاشة الرئيسية"</b>.</li></ol><p style="margin:8px 0 0"><b>اللابتوب (Chrome أو Edge):</b></p><ol><li>اضغط أيقونة التثبيت <b>⊕</b> في نهاية شريط العنوان.</li><li>اختر <b>"تثبيت"</b>، فيظهر التطبيق على سطح المكتب.</li></ol>');
+  $('inst-help').hidden=false;$('inst-close').focus()};
+$('inst-close').onclick=()=>{$('inst-help').hidden=true;$('inst-btn').focus()};
+$('me-login').addEventListener('submit',e=>{e.preventDefault();const b=bar($('me-bar').value);if(b&&b.off){$('me-err').textContent='هذا الحساب موقوف';return}
+  if(!b||$('me-pin').value.trim()!==String(b.pin||'')){$('me-err').textContent='الرمز غير صحيح';return}
+  meBar=b.id;ssSet('mebar',b.id);$('me-pin').value='';$('me-err').textContent='';render()});
+$('me-out').onclick=()=>{meBar=null;ssSet('mebar','');render()};
+$('me-from').onchange=$('me-to').onchange=()=>render();
+$('me-print').onclick=()=>{$('report').innerHTML=meReport();try{window.print()}catch(er){}};
+$('br-sel').addEventListener('change',e=>goBranch(e.target.value));
+$('br-add').onclick=()=>{const b=JSON.parse(JSON.stringify(S)),id='br'+Date.now();Object.assign(b,{q:[],log:[],appts:[],hist:[],arch:[],exp:[],led:[],next:1,barbers:[]});b.shop={...b.shop,name:(S.shop.name||'صالون')+' - فرع جديد',addr:'',city:b.shop.city};
+  DB.list.push({id});DB.data[id]=b;goBranch(id);location.hash='#settings'};
+$('adv').onclick=()=>{DB.off=(DB.off||0)+5;const c=S;for(const x of DB.list){S=DB.data[x.id];SV=S.services;check()}S=c;SV=S.services;save()};
+const twice=(btn,fn)=>{let armed=false,t0;const txt=btn.textContent;btn.onclick=()=>{if(!armed){armed=true;btn.textContent='اضغط مرة ثانية للتأكيد';t0=setTimeout(()=>{armed=false;btn.textContent=txt},3000);return}clearTimeout(t0);armed=false;btn.textContent=txt;fn()}};
+twice($('closeday'),()=>{const per=S.barbers.map(b=>share(b)),done=S.q.filter(k=>k.st==='done');
+  S.hist=S.hist||[];S.hist.unshift({t:now(),n:done.length,rev:done.reduce((a,k)=>a+svc(k.sv).price,0),bar:r2(per.reduce((a,p)=>a+p.bar,0)),shop:r2(per.reduce((a,p)=>a+p.shop,0))});
+  S.arch=(S.arch||[]).concat(S.q.filter(k=>k.st==='done'));S.q=S.q.filter(k=>k.st==='waiting'||k.st==='serving');S.log=[];save()});
+twice($('wipe'),()=>{const c=S;for(const x of DB.list){S=DB.data[x.id];S.q=[];S.log=[];S.appts=[];S.hist=[];S.arch=[];S.exp=[];S.led=[];S.next=1;S.barbers.forEach(b=>b.cur=null)}S=c;setMe(null);setMyAppt(null);selTime=null;save()});
+$('reset').onclick=()=>{seedDB();brCur=DB.list[0].id;ssSet('br',brCur);S=DB.data[brCur];SV=S.services;sig='';hsig='';ssig='';meBar=null;ssSet('mebar','');buildForm();fillWsv();setMe(null);setMyAppt(null);selTime=null;check();save()};
+addEventListener('hashchange',route);
+
+const q=$('s-qr');let p='';for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);const on=f?((x%14===0||x%14===6||y%14===0||y%14===6)||((x%14>1&&x%14<5)&&(y%14>1&&y%14<5))):((x*7+y*13+x*y)%5<2);if(on)p+=`M${x} ${y}h1v1h-1z`}
+q.innerHTML=`<path d="${p}" fill="#14161f"/>`;
+
+load();const fillWsv=()=>{$('w-sv').innerHTML=SV.filter(s=>!s.off).map(s=>`<option value="${s.id}">${esc(s.ar)} · ${s.min} دقيقة</option>`).join('')};fillWsv();
+buildForm();route();check();save();
+setInterval(()=>{if(check())save();else render()},15000);
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
