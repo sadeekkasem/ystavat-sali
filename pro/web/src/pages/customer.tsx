@@ -5,11 +5,13 @@ import '../styles/app.css'
 import { errorCode, getClient } from '../lib/config'
 import { applyDir, fill, lang, t } from '../lib/i18n'
 import { plan } from '../lib/eta'
-import type { MySub, PublicPlan, PublicQueue, PublicSalon, Service, Visit } from '../lib/types'
+import type { Hours, MySub, PublicPlan, PublicQueue, PublicSalon, Service, Visit } from '../lib/types'
 import { addDays, eur, fmtDay, icsUrl, isClosed, poll, store, weekdayIndex } from '../lib/util'
-import { ErrorBox, InstallButton, NotConfigured, Spinner, Toast, TopBar, registerSW, toast } from '../ui/common'
+import { ErrorBox, InstallButton, Logo, NotConfigured, Spinner, Toast, TopBar, registerSW, toast } from '../ui/common'
 
-type View = { v: 'home' } | { v: 'join' } | { v: 'book' } | { v: 'visit'; token: string } | { v: 'sub'; token: string }
+type Page = 'join' | 'book' | 'prices' | 'plans' | 'info'
+type View = { v: 'home' } | { v: Page } | { v: 'visit'; token: string } | { v: 'sub'; token: string }
+const PAGES: Page[] = ['join', 'book', 'prices', 'plans', 'info']
 
 const TOKEN_RE = /^[0-9a-f]{32}$/
 const SHOP_KEY = 'shopCode'
@@ -36,9 +38,8 @@ function readView(): View {
     rememberSub(sub)
     return { v: 'sub', token: sub }
   }
-  const go = p.get('go')
-  if (go === 'join') return { v: 'join' }
-  if (go === 'book') return { v: 'book' }
+  const go = p.get('go') as Page | null
+  if (go && PAGES.includes(go)) return { v: go }
   return { v: 'home' }
 }
 function go(view: View) {
@@ -99,8 +100,11 @@ function App() {
   return (
     <>
       <TopBar name={salon.name} logo={salon.logo}><InstallButton /></TopBar>
-      <main class="wrap">
+      <main class="wrap page" key={view.v}>
         {view.v === 'home' && <Home salon={salon} queue={queue} inShop={!!shopCode} />}
+        {view.v === 'prices' && <Prices salon={salon} />}
+        {view.v === 'plans' && <PlansPage salon={salon} />}
+        {view.v === 'info' && <Info salon={salon} />}
         {view.v === 'join' && <Join db={db} salon={salon} queue={queue} shopCode={shopCode} />}
         {view.v === 'book' && <Book db={db} salon={salon} />}
         {view.v === 'visit' && <VisitView db={db} salon={salon} queue={queue} token={view.token} />}
@@ -112,74 +116,157 @@ function App() {
 }
 
 /* ------------------------------------------------------------------ */
+/** Group consecutive weekdays with the same hours: «الإثنين – الجمعة 10:00 – 18:00». */
+function hourGroups(hours: Hours[]) {
+  const T = t()
+  const out: { label: string; value: string; has: (i: number) => boolean }[] = []
+  let i = 0
+  while (i < 7) {
+    let j = i
+    const same = (x: Hours, y: Hours) => x.x === y.x && (x.x || (x.o === y.o && x.c === y.c))
+    while (j + 1 < 7 && same(hours[j + 1], hours[i])) j++
+    const from = i, to = j
+    out.push({
+      label: from === to ? T.days[from] : `${T.days[from]} – ${T.days[to]}`,
+      value: hours[i].x ? T.closed : `${hours[i].o} – ${hours[i].c}`,
+      has: (k: number) => k >= from && k <= to,
+    })
+    i = j + 1
+  }
+  return out
+}
+
+function PageHead({ title, onBack }: { title: string; onBack?: () => void }) {
+  const T = t()
+  return (
+    <div class="phead">
+      <button type="button" class="iconbtn" aria-label={T.back} onClick={onBack ?? (() => go({ v: 'home' }))}>
+        <span aria-hidden="true" class="chev back" />
+      </button>
+      <h1>{title}</h1>
+    </div>
+  )
+}
+
+function NavRow({ icon, title, sub, onClick }: { icon: string; title: string; sub?: string; onClick: () => void }) {
+  return (
+    <button type="button" class="navrow" onClick={onClick}>
+      <span class="ico" aria-hidden="true">{icon}</span>
+      <span class="txt"><b>{title}</b>{sub && <small class="muted">{sub}</small>}</span>
+      <span aria-hidden="true" class="chev" />
+    </button>
+  )
+}
+
 function Home({ salon, queue, inShop }: { salon: PublicSalon; queue: PublicQueue | null; inShop: boolean }) {
   const T = t()
   const p = queue ? plan(queue) : null
   const serving = queue?.barbers.filter((b) => b.on_duty && b.num != null) ?? []
   const visits = myVisits()
+  const subs = mySubs()
   const remoteOk = inShop || salon.booking_mode !== 'shop'
   const todayIdx = weekdayIndex(salon.today)
+  const th = salon.hours[todayIdx]
+  const todayTxt = th ? (th.x ? T.closedToday : `${T.todayHours} ${th.o} – ${th.c}`) : ''
   return (
     <div class="stack">
-      {salon.welcome && <p class="muted">{salon.welcome}</p>}
-      {inShop && <div class="alert ok">✓ {T.inShop}</div>}
-
-      <section class="card hero">
-        <div class="stats">
-          <div><div class="stat num">{serving.length ? serving.map((b) => b.num).join(' · ') : '—'}</div><div class="small muted">{T.nowServing}</div></div>
-          <div><div class="stat num">{queue ? queue.waiting.length : '…'}</div><div class="small muted">{T.waitingCount}</div></div>
-          <div><div class="stat num">{p?.newWait != null ? `~${p.newWait}` : '—'}</div><div class="small muted">{T.estWait} ({T.min})</div></div>
+      <section class="hero2">
+        <div class="hero2-top">
+          <Logo name={salon.name} logo={salon.logo} />
+          <div style="min-width:0">
+            <h1>{salon.name}</h1>
+            {todayTxt && <div class={`pill ${th?.x ? 'off' : 'on'}`}><span class="dot" />{todayTxt}</div>}
+          </div>
+        </div>
+        {salon.welcome && <p class="hero2-welcome">{salon.welcome}</p>}
+        <div class="hero2-stats">
+          <div><b class="num">{serving.length ? serving.map((b) => b.num).join(' · ') : '—'}</b><small>{T.nowServing}</small></div>
+          <div><b class="num">{queue ? queue.waiting.length : '…'}</b><small>{T.waitingCount}</small></div>
+          <div><b class="num">{p?.newWait != null ? `~${p.newWait}` : '—'}</b><small>{T.waitNow} ({T.min})</small></div>
         </div>
       </section>
 
-      <div class="grid2">
-        {remoteOk && <button type="button" class="btn primary big" onClick={() => go({ v: 'join' })}>🎟️ {T.joinQueue}</button>}
-        <button type="button" class="btn accent big" onClick={() => go({ v: 'book' })}>📅 {T.bookTime}</button>
+      {inShop && <div class="alert ok">✓ {T.inShop}</div>}
+
+      <div class="tiles">
+        {remoteOk && (
+          <button type="button" class="tile primary" onClick={() => go({ v: 'join' })}>
+            <span class="tile-ico" aria-hidden="true">🎟️</span>
+            <b>{T.joinQueue}</b>
+            <small>{T.joinSub}</small>
+          </button>
+        )}
+        <button type="button" class="tile" onClick={() => go({ v: 'book' })}>
+          <span class="tile-ico" aria-hidden="true">📅</span>
+          <b>{T.bookTime}</b>
+          <small>{T.bookSub}</small>
+        </button>
       </div>
       {!remoteOk && <p class="muted small center">{T.err.shop_only}</p>}
 
-      {mySubs().length > 0 && (
-        <button type="button" class="btn block" onClick={() => go({ v: 'sub', token: mySubs()[0] })}>🎫 {T.mySub}</button>
+      {(visits.length > 0 || subs.length > 0) && (
+        <div class="chips">
+          {visits.map((v, i) => <button type="button" class="chip" key={v} onClick={() => go({ v: 'visit', token: v })}>🎫 {T.myVisit}{visits.length > 1 ? ` ${i + 1}` : ''}</button>)}
+          {subs.length > 0 && <button type="button" class="chip" onClick={() => go({ v: 'sub', token: subs[0] })}>⭐ {T.mySub}</button>}
+        </div>
       )}
 
-      {visits.length > 0 && (
-        <section class="card">
-          <h2>{T.myVisit}</h2>
-          <div class="chips">
-            {visits.map((v, i) => <button type="button" class="chip" key={v} onClick={() => go({ v: 'visit', token: v })}>#{i + 1}</button>)}
-          </div>
-        </section>
-      )}
+      <nav class="navlist">
+        <NavRow icon="✂️" title={T.pricesTitle} sub={fill(T.servicesCount, { n: String(salon.services.length) })} onClick={() => go({ v: 'prices' })} />
+        {salon.plans.length > 0 && <NavRow icon="⭐" title={T.plans} sub={`${salon.plans.length}`} onClick={() => go({ v: 'plans' })} />}
+        <NavRow icon="🕘" title={T.infoTitle} sub={todayTxt} onClick={() => go({ v: 'info' })} />
+      </nav>
+    </div>
+  )
+}
 
+function Prices({ salon }: { salon: PublicSalon }) {
+  const T = t()
+  return (
+    <div class="stack">
+      <PageHead title={T.pricesTitle} />
       <section class="card">
-        <h2>{T.durationPrice}</h2>
         <ul class="list">
           {salon.services.map((s) => (
-            <li key={s.id}><span class="grow" style="flex:1">{svcName(s)}</span><span class="muted small">{s.minutes} {T.min}</span><b class="num">{eur(s.price)}</b></li>
+            <li key={s.id}>
+              <span style="flex:1;min-width:0">{svcName(s)}<small class="muted" style="display:block">{s.minutes} {T.min}</small></span>
+              <b class="num price">{eur(s.price)}</b>
+            </li>
           ))}
         </ul>
       </section>
+      <button type="button" class="btn primary block big" onClick={() => go({ v: 'book' })}>📅 {T.bookTime}</button>
+    </div>
+  )
+}
 
-      {salon.plans.length > 0 && <Plans salon={salon} />}
-
+function Info({ salon }: { salon: PublicSalon }) {
+  const T = t()
+  const todayIdx = weekdayIndex(salon.today)
+  return (
+    <div class="stack">
+      <PageHead title={T.infoTitle} />
       <section class="card">
         <h2>{T.hours}</h2>
         <table>
           <tbody>
-            {salon.hours.map((h, i) => (
-              <tr key={i} style={i === todayIdx ? 'font-weight:700' : ''}>
-                <td>{T.days[i]}</td>
-                <td class="n ltr">{h.x ? T.closed : `${h.o} – ${h.c}`}</td>
+            {hourGroups(salon.hours).map((g) => (
+              <tr key={g.label} class={g.has(todayIdx) ? 'today' : ''}>
+                <td>{g.label}</td>
+                <td class="n ltr">{g.value}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {(salon.address || salon.phone || salon.instagram) && (
-          <div class="row" style="margin-top:12px">
+      </section>
+      {(salon.address || salon.phone || salon.instagram) && (
+        <section class="card stack">
+          {salon.address && <p style="margin:0">📍 {salon.address}{salon.city ? `، ${salon.city}` : ''}</p>}
+          <div class="row">
             {salon.address && (
               <a class="btn sm" target="_blank" rel="noopener noreferrer"
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${salon.address} ${salon.city}`)}`}>
-                📍 {T.directions}
+                🧭 {T.directions}
               </a>
             )}
             {salon.phone && <a class="btn sm ltr" href={`tel:${salon.phone.replace(/[^+0-9]/g, '')}`}>📞 {salon.phone}</a>}
@@ -190,8 +277,8 @@ function Home({ salon, queue, inShop }: { salon: PublicSalon; queue: PublicQueue
               </a>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   )
 }
@@ -203,24 +290,37 @@ function planCovers(salon: PublicSalon, p: PublicPlan) {
   return p.services.map((id) => svcName(salon.services.find((s) => s.id === id))).filter(Boolean).join('، ')
 }
 
-function Plans({ salon }: { salon: PublicSalon }) {
+function PlansPage({ salon }: { salon: PublicSalon }) {
   const T = t()
+  const [id, setId] = useState(salon.plans[0]?.id ?? '')
+  const p = salon.plans.find((x) => x.id === id)
   return (
-    <section class="card">
-      <h2>{T.plans}</h2>
-      <p class="muted small">{T.plansHint}</p>
-      <ul class="list">
-        {salon.plans.map((p) => (
-          <li key={p.id}>
-            <div style="flex:1;min-width:0">
-              <b>{planName(p)}</b> <span class="badge">{p.period === 'year' ? T.yearly : T.monthly}</span>
-              <div class="small muted">{p.visits ? fill(T.visitsPM, { n: String(p.visits) }) : T.oncePerDay} · {planCovers(salon, p)}</div>
+    <div class="stack">
+      <PageHead title={T.plans} />
+      <section class="card stack">
+        <label class="field"><span>{T.pickPlan}</span>
+          <select value={id} onChange={(e) => setId(e.currentTarget.value)}>
+            {salon.plans.map((x) => (
+              <option key={x.id} value={x.id}>{planName(x)} · {eur(x.price)} {x.period === 'year' ? T.perYear : T.perMonth}</option>
+            ))}
+          </select>
+        </label>
+        {p && (
+          <div class="plancard">
+            <div class="row between">
+              <b>{planName(p)}</b>
+              <span class="badge">{p.period === 'year' ? T.yearly : T.monthly}</span>
             </div>
-            <b class="num">{eur(p.price)} <small class="muted">{p.period === 'year' ? T.perYear : T.perMonth}</small></b>
-          </li>
-        ))}
-      </ul>
-    </section>
+            <div class="plancard-price num">{eur(p.price)} <small>{p.period === 'year' ? T.perYear : T.perMonth}</small></div>
+            <ul class="ticks">
+              <li>{p.visits ? fill(T.visitsPM, { n: String(p.visits) }) : T.oncePerDay}</li>
+              <li>{planCovers(salon, p)}</li>
+            </ul>
+          </div>
+        )}
+        <p class="muted small" style="margin:0">{T.plansHint}</p>
+      </section>
+    </div>
   )
 }
 
@@ -259,14 +359,34 @@ function SubView({ db, salon, token }: { db: SupabaseClient; salon: PublicSalon;
 }
 
 function ServicePicker({ salon, value, onChange }: { salon: PublicSalon; value: string; onChange: (id: string) => void }) {
+  const T = t()
   return (
-    <div class="choice" role="group" aria-label={t().service}>
-      {salon.services.map((s) => (
-        <button type="button" key={s.id} aria-pressed={value === s.id} onClick={() => onChange(s.id)}>
-          <span>{svcName(s)}<br /><small class="muted">{s.minutes} {t().min}</small></span>
-          <b class="num">{eur(s.price)}</b>
-        </button>
+    <label class="field"><span>{T.service}</span>
+      <select value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+        {salon.services.map((s) => (
+          <option key={s.id} value={s.id}>{svcName(s)} · {s.minutes} {T.min} · {eur(s.price)}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function Steps({ labels, at }: { labels: string[]; at: number }) {
+  return (
+    <ol class="steps" aria-label="steps">
+      {labels.map((l, i) => (
+        <li key={l} class={i < at ? 'done' : i === at ? 'cur' : ''} aria-current={i === at ? 'step' : undefined}>
+          <span class="n num">{i < at ? '✓' : i + 1}</span><span class="l">{l}</span>
+        </li>
       ))}
+    </ol>
+  )
+}
+
+function Summary({ rows }: { rows: [string, string][] }) {
+  return (
+    <div class="summary">
+      {rows.filter(([, v]) => v).map(([k, v]) => <div key={k} class="row between"><span class="muted">{k}</span><b>{v}</b></div>)}
     </div>
   )
 }
@@ -300,14 +420,41 @@ function useContact() {
   return { name, setName, phone, setPhone, consent, setConsent, remember }
 }
 
+function BarberChips({ salon, value, onChange, waits }: {
+  salon: PublicSalon; value: string | null; onChange: (id: string | null) => void; waits?: { any: number | null; of: (id: string) => number | null | undefined }
+}) {
+  const T = t()
+  return (
+    <div class="field"><span>{T.barber}</span>
+      <div class="chips">
+        <button type="button" class="chip" aria-pressed={value === null} onClick={() => onChange(null)}>
+          {T.any}{waits?.any != null ? ` · ~${waits.any} ${T.min}` : ''}
+        </button>
+        {salon.barbers.map((b) => {
+          const w = waits?.of(b.id)
+          const off = waits && w == null
+          return (
+            <button type="button" class="chip" key={b.id} aria-pressed={value === b.id} disabled={!!off} onClick={() => onChange(b.id)}>
+              {b.name}{waits ? (w != null ? ` · ~${w} ${T.min}` : ` · ${T.notOnDuty}`) : ''}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function Join({ db, salon, queue, shopCode }: { db: SupabaseClient; salon: PublicSalon; queue: PublicQueue | null; shopCode: string | null }) {
   const T = t()
+  const [step, setStep] = useState(0)
   const [service, setService] = useState(salon.services[0]?.id ?? '')
   const [barber, setBarber] = useState<string | null>(null)
   const c = useContact()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const p = queue ? plan(queue) : null
+  const svc = salon.services.find((s) => s.id === service)
+  const wait = barber ? p?.barberWait.get(barber) : p?.newWait
 
   async function submit(e: Event) {
     e.preventDefault()
@@ -326,34 +473,36 @@ function Join({ db, salon, queue, shopCode }: { db: SupabaseClient; salon: Publi
   }
 
   return (
-    <form class="card stack" onSubmit={submit}>
-      <div class="row between"><h1>{T.joinQueue}</h1><button type="button" class="btn ghost sm" onClick={() => history.back()}>{T.back}</button></div>
-      <h3>{T.service}</h3>
-      <ServicePicker salon={salon} value={service} onChange={setService} />
-      <h3>{T.barber}</h3>
-      <div class="chips">
-        <button type="button" class="chip" aria-pressed={barber === null} onClick={() => setBarber(null)}>
-          {T.any}{p?.newWait != null ? ` · ~${p.newWait} ${T.min}` : ''}
-        </button>
-        {salon.barbers.map((b) => {
-          const w = p?.barberWait.get(b.id)
-          return (
-            <button type="button" class="chip" key={b.id} aria-pressed={barber === b.id} disabled={w == null} onClick={() => setBarber(b.id)}>
-              {b.name}{w != null ? ` · ~${w} ${T.min}` : ` · ${T.notOnDuty}`}
-            </button>
-          )
-        })}
-      </div>
-      <ContactFields {...c} />
-      {err && <ErrorBox msg={err} />}
-      <button class="btn primary block big" disabled={busy || !service || c.name.trim().length < 2}>{T.confirm}</button>
-    </form>
+    <div class="stack">
+      <PageHead title={T.joinQueue} onBack={step ? () => setStep(step - 1) : undefined} />
+      <Steps labels={[T.stepService, T.stepYou]} at={step} />
+      {step === 0 ? (
+        <section class="card stack">
+          <ServicePicker salon={salon} value={service} onChange={setService} />
+          <BarberChips salon={salon} value={barber} onChange={setBarber}
+            waits={{ any: p?.newWait ?? null, of: (id) => p?.barberWait.get(id) ?? undefined }} />
+          <button type="button" class="btn primary block big" disabled={!service} onClick={() => setStep(1)}>{T.continueBtn}</button>
+        </section>
+      ) : (
+        <form class="card stack" onSubmit={submit}>
+          <Summary rows={[
+            [T.service, svcName(svc)],
+            [T.barber, barber ? salon.barbers.find((b) => b.id === barber)?.name ?? '' : T.any],
+            [T.estWait, wait != null ? `~${wait} ${T.min}` : ''],
+          ]} />
+          <ContactFields {...c} />
+          {err && <ErrorBox msg={err} />}
+          <button class="btn primary block big" disabled={busy || !service || c.name.trim().length < 2}>{T.confirm}</button>
+        </form>
+      )}
+    </div>
   )
 }
 
 /* ------------------------------------------------------------------ */
 function Book({ db, salon }: { db: SupabaseClient; salon: PublicSalon }) {
   const T = t()
+  const [step, setStep] = useState(0)
   const [service, setService] = useState(salon.services[0]?.id ?? '')
   const [barber, setBarber] = useState<string | null>(null)
   const days = useMemo(() => Array.from({ length: salon.book_days + 1 }, (_, i) => addDays(salon.today, i)), [salon])
@@ -363,6 +512,7 @@ function Book({ db, salon }: { db: SupabaseClient; salon: PublicSalon }) {
   const c = useContact()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const svc = salon.services.find((s) => s.id === service)
 
   const loadSlots = useCallback(async () => {
     setSlots(null)
@@ -371,7 +521,7 @@ function Book({ db, salon }: { db: SupabaseClient; salon: PublicSalon }) {
     const { data, error } = await db.rpc('public_slots', { p_day: day, p_service: service, p_barber: barber })
     setSlots(error ? [] : ((data as string[] | null) ?? []))
   }, [db, day, service, barber])
-  useEffect(() => void loadSlots(), [loadSlots])
+  useEffect(() => { if (step === 1) void loadSlots() }, [loadSlots, step])
 
   async function submit(e: Event) {
     e.preventDefault()
@@ -387,7 +537,7 @@ function Book({ db, salon }: { db: SupabaseClient; salon: PublicSalon }) {
     if (error || !data) {
       const code = errorCode(error)
       setErr(T.err[code])
-      if (code === 'slot_taken') void loadSlots()
+      if (code === 'slot_taken') { setStep(1); void loadSlots() }
       return
     }
     c.remember()
@@ -396,42 +546,55 @@ function Book({ db, salon }: { db: SupabaseClient; salon: PublicSalon }) {
   }
 
   return (
-    <form class="card stack" onSubmit={submit}>
-      <div class="row between"><h1>{T.bookTime}</h1><button type="button" class="btn ghost sm" onClick={() => history.back()}>{T.back}</button></div>
-      <h3>{T.service}</h3>
-      <ServicePicker salon={salon} value={service} onChange={setService} />
-      <h3>{T.barber}</h3>
-      <div class="chips">
-        <button type="button" class="chip" aria-pressed={barber === null} onClick={() => setBarber(null)}>{T.any}</button>
-        {salon.barbers.map((b) => (
-          <button type="button" class="chip" key={b.id} aria-pressed={barber === b.id} onClick={() => setBarber(b.id)}>{b.name}</button>
-        ))}
-      </div>
-      <h3>{T.pickDay}</h3>
-      <div class="days">
-        {days.map((d, i) => (
-          <button type="button" key={d} aria-pressed={d === day} disabled={isClosed(salon.hours, d)} onClick={() => setDay(d)}>
-            <small>{i === 0 ? T.today : i === 1 ? T.tomorrow : fmtDay(d, lang.value, { weekday: 'short' })}</small>
-            <b class="num">{Number(d.slice(8))}</b>
-            <small>{fmtDay(d, lang.value, { month: 'short' })}</small>
-          </button>
-        ))}
-      </div>
-      <h3>{T.pickTime} — <span class="muted">{fmtDay(day, lang.value)}</span></h3>
-      {slots === null ? <Spinner /> : slots.length === 0 ? <p class="muted">{T.noSlots}</p> : (
-        <div class="slots">
-          {slots.map((s) => <button type="button" key={s} class="num" aria-pressed={time === s} onClick={() => setTime(s)}>{s}</button>)}
-        </div>
+    <div class="stack">
+      <PageHead title={T.bookTime} onBack={step ? () => setStep(step - 1) : undefined} />
+      <Steps labels={[T.stepService, T.stepTime, T.stepYou]} at={step} />
+      {step === 0 && (
+        <section class="card stack">
+          <ServicePicker salon={salon} value={service} onChange={setService} />
+          <BarberChips salon={salon} value={barber} onChange={setBarber} />
+          <button type="button" class="btn primary block big" disabled={!service} onClick={() => setStep(1)}>{T.continueBtn}</button>
+        </section>
       )}
-      {time && (
-        <>
+      {step === 1 && (
+        <section class="card stack">
+          <div class="field"><span>{T.pickDay}</span>
+            <div class="days">
+              {days.map((d, i) => (
+                <button type="button" key={d} aria-pressed={d === day} disabled={isClosed(salon.hours, d)} onClick={() => setDay(d)}>
+                  <small>{i === 0 ? T.today : i === 1 ? T.tomorrow : fmtDay(d, lang.value, { weekday: 'short' })}</small>
+                  <b class="num">{Number(d.slice(8))}</b>
+                  <small>{fmtDay(d, lang.value, { month: 'short' })}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div class="field"><span>{T.pickTime} — {fmtDay(day, lang.value)}</span>
+            {slots === null ? <Spinner /> : slots.length === 0 ? <p class="muted">{T.noSlots}</p> : (
+              <div class="slots">
+                {slots.map((s) => <button type="button" key={s} class="num" aria-pressed={time === s} onClick={() => setTime(s)}>{s}</button>)}
+              </div>
+            )}
+          </div>
+          {err && <ErrorBox msg={err} />}
+          <button type="button" class="btn primary block big" disabled={!time} onClick={() => { setErr(null); setStep(2) }}>
+            {T.continueBtn}{time ? ` · ${time}` : ''}
+          </button>
+        </section>
+      )}
+      {step === 2 && time && (
+        <form class="card stack" onSubmit={submit}>
+          <Summary rows={[
+            [T.service, svc ? `${svcName(svc)} · ${eur(svc.price)}` : ''],
+            [T.barber, barber ? salon.barbers.find((b) => b.id === barber)?.name ?? '' : T.any],
+            [T.stepTime, `${fmtDay(day, lang.value)} · ${time}`],
+          ]} />
           <ContactFields {...c} />
           {err && <ErrorBox msg={err} />}
           <button class="btn primary block big" disabled={busy || c.name.trim().length < 2}>{T.confirm} · {time}</button>
-        </>
+        </form>
       )}
-      {!time && err && <ErrorBox msg={err} />}
-    </form>
+    </div>
   )
 }
 

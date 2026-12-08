@@ -76,6 +76,9 @@ const ar = {
   tabPlans: 'الباقات', planPeriod: 'المدة', visitsField: 'زيارات في الشهر (فارغ = بلا حد)', covered: 'الخدمات المشمولة (بدون تحديد = الكل)',
   subValueNote: 'زيارات الباقات مدفوعة مسبقاً؛ حصة الحلاق تُحسب من سعر الخدمة', phoneReqSub: 'رقم الهاتف (للتواصل والتجديد)',
   unsaved: 'تغييرات غير محفوظة',
+  pricesTitle: 'الخدمات والأسعار', infoTitle: 'أوقات العمل والموقع', joinSub: 'ادخل الدور الآن من جوالك', bookSub: 'اختر اليوم والوقت المناسب',
+  stepService: 'الخدمة', stepTime: 'الموعد', stepYou: 'بياناتك', continueBtn: 'متابعة', summary: 'ملخص', pickPlan: 'اختر الباقة',
+  todayHours: 'اليوم', closedToday: 'مغلق اليوم', waitNow: 'الانتظار الآن', servicesCount: '{n} خدمات',
 }
 
 type Dict = typeof ar
@@ -149,6 +152,9 @@ const fi: Dict = {
   tabPlans: 'Paketit', planPeriod: 'Kesto', visitsField: 'Käyntejä kuukaudessa (tyhjä = ei rajaa)', covered: 'Sisältyvät palvelut (ei valintaa = kaikki)',
   subValueNote: 'Pakettikäynnit on maksettu etukäteen; parturin osuus lasketaan palvelun hinnasta', phoneReqSub: 'Puhelin (yhteydenpito ja uusinta)',
   unsaved: 'Tallentamattomia muutoksia',
+  pricesTitle: 'Palvelut ja hinnat', infoTitle: 'Aukioloajat ja sijainti', joinSub: 'Liity jonoon puhelimellasi', bookSub: 'Valitse sopiva päivä ja aika',
+  stepService: 'Palvelu', stepTime: 'Aika', stepYou: 'Tietosi', continueBtn: 'Jatka', summary: 'Yhteenveto', pickPlan: 'Valitse paketti',
+  todayHours: 'Tänään', closedToday: 'Suljettu tänään', waitNow: 'Jonotus nyt', servicesCount: '{n} palvelua',
 }
 
 const en: Dict = {
@@ -220,6 +226,9 @@ const en: Dict = {
   tabPlans: 'Packages', planPeriod: 'Duration', visitsField: 'Visits per month (empty = no limit)', covered: 'Included services (none selected = all)',
   subValueNote: 'Package visits are prepaid; the barber share is based on the service price', phoneReqSub: 'Phone (contact and renewal)',
   unsaved: 'Unsaved changes',
+  pricesTitle: 'Services & prices', infoTitle: 'Opening hours & location', joinSub: 'Join the line from your phone', bookSub: 'Pick a day and time that suits you',
+  stepService: 'Service', stepTime: 'Time', stepYou: 'Your details', continueBtn: 'Continue', summary: 'Summary', pickPlan: 'Choose a package',
+  todayHours: 'Today', closedToday: 'Closed today', waitNow: 'Wait now', servicesCount: '{n} services',
 }
 
 const DICTS: Record<Lang, Dict> = { ar, fi, en }
