@@ -1,4 +1,4 @@
 {
-  "supabaseUrl": "",
-  "supabaseAnonKey": ""
+  "supabaseUrl": "https://xciemlpbiunckoxmqhng.supabase.co",
+  "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhjaWVtbHBiaXVuY2tveG1xaG5nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MzEyNTMsImV4cCI6MjExMjMwNzI1M30.1UAabFwl-qr_pR8keA2itARi0dquRHbfRwxYo7mvycU"
 }
