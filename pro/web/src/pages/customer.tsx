@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import '../styles/app.css'
 import { errorCode, getClient } from '../lib/config'
-import { applyDir, lang, t } from '../lib/i18n'
+import { applyDir, fill, lang, t } from '../lib/i18n'
 import { plan } from '../lib/eta'
-import type { PublicQueue, PublicSalon, Service, Visit } from '../lib/types'
+import type { MySub, PublicPlan, PublicQueue, PublicSalon, Service, Visit } from '../lib/types'
 import { addDays, eur, fmtDay, icsUrl, isClosed, poll, store, weekdayIndex } from '../lib/util'
 import { ErrorBox, InstallButton, NotConfigured, Spinner, Toast, TopBar, registerSW, toast } from '../ui/common'
 
-type View = { v: 'home' } | { v: 'join' } | { v: 'book' } | { v: 'visit'; token: string }
+type View = { v: 'home' } | { v: 'join' } | { v: 'book' } | { v: 'visit'; token: string } | { v: 'sub'; token: string }
 
 const TOKEN_RE = /^[0-9a-f]{32}$/
 const SHOP_KEY = 'shopCode'
@@ -31,13 +31,18 @@ function readView(): View {
   const p = new URLSearchParams(location.search)
   const token = p.get('v')
   if (token && TOKEN_RE.test(token)) return { v: 'visit', token }
+  const sub = p.get('s')
+  if (sub && TOKEN_RE.test(sub)) {
+    rememberSub(sub)
+    return { v: 'sub', token: sub }
+  }
   const go = p.get('go')
   if (go === 'join') return { v: 'join' }
   if (go === 'book') return { v: 'book' }
   return { v: 'home' }
 }
 function go(view: View) {
-  const q = view.v === 'visit' ? `?v=${view.token}` : view.v === 'home' ? '' : `?go=${view.v}`
+  const q = view.v === 'visit' ? `?v=${view.token}` : view.v === 'sub' ? `?s=${view.token}` : view.v === 'home' ? '' : `?go=${view.v}`
   history.pushState(null, '', location.pathname + q)
   window.dispatchEvent(new Event('popstate'))
   window.scrollTo(0, 0)
@@ -46,6 +51,9 @@ function go(view: View) {
 const svcName = (s: Service | undefined) => (s ? s[lang.value] || s.ar || s.fi || s.en : '')
 const myVisits = () => store.get<string[]>('visits', []).filter((x) => TOKEN_RE.test(x))
 const rememberVisit = (tok: string) => store.set('visits', [tok, ...myVisits().filter((x) => x !== tok)].slice(0, 5))
+const mySubs = () => store.get<string[]>('subs', []).filter((x) => TOKEN_RE.test(x))
+function rememberSub(tok: string) { store.set('subs', [tok, ...mySubs().filter((x) => x !== tok)].slice(0, 3)) }
+const planName = (p: { ar: string; fi: string; en: string }) => p[lang.value] || p.ar || p.fi || p.en
 
 function App() {
   const [db, setDb] = useState<SupabaseClient | null | undefined>(undefined)
@@ -96,6 +104,7 @@ function App() {
         {view.v === 'join' && <Join db={db} salon={salon} queue={queue} shopCode={shopCode} />}
         {view.v === 'book' && <Book db={db} salon={salon} />}
         {view.v === 'visit' && <VisitView db={db} salon={salon} queue={queue} token={view.token} />}
+        {view.v === 'sub' && <SubView db={db} salon={salon} token={view.token} />}
       </main>
       <Toast />
     </>
@@ -129,6 +138,10 @@ function Home({ salon, queue, inShop }: { salon: PublicSalon; queue: PublicQueue
       </div>
       {!remoteOk && <p class="muted small center">{T.err.shop_only}</p>}
 
+      {mySubs().length > 0 && (
+        <button type="button" class="btn block" onClick={() => go({ v: 'sub', token: mySubs()[0] })}>🎫 {T.mySub}</button>
+      )}
+
       {visits.length > 0 && (
         <section class="card">
           <h2>{T.myVisit}</h2>
@@ -146,6 +159,8 @@ function Home({ salon, queue, inShop }: { salon: PublicSalon; queue: PublicQueue
           ))}
         </ul>
       </section>
+
+      {salon.plans.length > 0 && <Plans salon={salon} />}
 
       <section class="card">
         <h2>{T.hours}</h2>
@@ -182,6 +197,67 @@ function Home({ salon, queue, inShop }: { salon: PublicSalon; queue: PublicQueue
 }
 
 /* ------------------------------------------------------------------ */
+function planCovers(salon: PublicSalon, p: PublicPlan) {
+  const T = t()
+  if (!p.services.length) return T.allServices
+  return p.services.map((id) => svcName(salon.services.find((s) => s.id === id))).filter(Boolean).join('، ')
+}
+
+function Plans({ salon }: { salon: PublicSalon }) {
+  const T = t()
+  return (
+    <section class="card">
+      <h2>{T.plans}</h2>
+      <p class="muted small">{T.plansHint}</p>
+      <ul class="list">
+        {salon.plans.map((p) => (
+          <li key={p.id}>
+            <div style="flex:1;min-width:0">
+              <b>{planName(p)}</b> <span class="badge">{p.period === 'year' ? T.yearly : T.monthly}</span>
+              <div class="small muted">{p.visits ? fill(T.visitsPM, { n: String(p.visits) }) : T.oncePerDay} · {planCovers(salon, p)}</div>
+            </div>
+            <b class="num">{eur(p.price)} <small class="muted">{p.period === 'year' ? T.perYear : T.perMonth}</small></b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function SubView({ db, salon, token }: { db: SupabaseClient; salon: PublicSalon; token: string }) {
+  const T = t()
+  const [sub, setSub] = useState<MySub | null | undefined>(undefined)
+  useEffect(() => {
+    void db.rpc('my_subscription', { p_token: token }).then(({ data, error }) => setSub(error ? null : ((data as MySub | null) ?? null)))
+  }, [db, token])
+  if (sub === undefined) return <Spinner />
+  if (sub === null) return <div class="card"><p>{T.subNotFound}</p><button type="button" class="btn" onClick={() => go({ v: 'home' })}>{T.back}</button></div>
+  const ok = sub.valid
+  return (
+    <div class="stack">
+      <section class={`card center ${ok ? 'hero' : ''}`}>
+        <div class="muted">{planName(sub.plan)} · {sub.plan.period === 'year' ? T.yearly : T.monthly}</div>
+        <h2 style="margin:.4em 0 0">{sub.name}</h2>
+        <div class="muted small" style="margin-top:12px">{T.memberCode}</div>
+        <div class="stat ltr" style="font-size:2.6rem;letter-spacing:.15em">{sub.code}</div>
+        <p class="small muted">{T.showCode}</p>
+        {sub.status === 'cancelled' ? <p class="badge bad">{T.subCancelled}</p> : !ok ? <p class="badge bad">{T.subExpired}</p> : null}
+      </section>
+      <section class="card">
+        <table>
+          <tbody>
+            <tr><td>{T.validUntil}</td><td class="n">{fmtDay(sub.end_date, lang.value, { day: 'numeric', month: 'long', year: 'numeric' })}</td></tr>
+            <tr><td>{T.remainingThisMonth}</td><td class="n">{sub.remaining == null ? T.oncePerDay : `${sub.remaining} / ${sub.limit}`}</td></tr>
+            {sub.used_today && <tr><td colSpan={2}><span class="badge ok">✓ {T.subUsedToday}</span></td></tr>}
+          </tbody>
+        </table>
+      </section>
+      <p class="muted small center">{salon.name}</p>
+      <button type="button" class="btn ghost block" onClick={() => go({ v: 'home' })}>{T.back}</button>
+    </div>
+  )
+}
+
 function ServicePicker({ salon, value, onChange }: { salon: PublicSalon; value: string; onChange: (id: string) => void }) {
   return (
     <div class="choice" role="group" aria-label={t().service}>

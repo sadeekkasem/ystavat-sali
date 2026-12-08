@@ -4,14 +4,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import '../styles/app.css'
 import { errorCode } from '../lib/config'
 import { applyDir, t } from '../lib/i18n'
-import type { BarberRow, Hours, PayModel, SalonRow, ServiceRow, StaffMe } from '../lib/types'
-import { imageToDataUrl } from '../lib/util'
+import type { BarberRow, Hours, PayModel, PlanRow, SalonRow, ServiceRow, StaffMe } from '../lib/types'
+import { eur, imageToDataUrl } from '../lib/util'
 import { ErrorBox, Logo, QR, Spinner, toast } from '../ui/common'
 import { SALON_COLS, Shell, StaffGate } from '../ui/auth'
 
 const SERVICE_COLS = 'id,name_ar,name_fi,name_en,minutes,price,active,sort'
 const BARBER_COLS = 'id,name,user_id,pay_model,pct,rent,active,on_duty,current_ticket,speed,sort'
-type Tab = 'salon' | 'hours' | 'services' | 'barbers' | 'booking'
+type Tab = 'salon' | 'hours' | 'services' | 'plans' | 'barbers' | 'booking'
+const PLAN_COLS = 'id,name_ar,name_fi,name_en,period,visits_per_month,price,service_ids,active,sort'
 
 function App() {
   return (
@@ -43,7 +44,7 @@ function Settings({ db, me }: { db: SupabaseClient; me: StaffMe }) {
     await load()
   }
 
-  const tabs: [Tab, string][] = [['salon', T.tabSalon], ['hours', T.tabHours], ['services', T.tabServices], ['barbers', T.tabBarbers], ['booking', T.tabBooking]]
+  const tabs: [Tab, string][] = [['salon', T.tabSalon], ['hours', T.tabHours], ['services', T.tabServices], ['plans', T.tabPlans], ['barbers', T.tabBarbers], ['booking', T.tabBooking]]
   return (
     <Shell title={T.settingsTitle} db={db} email={me.email} nav={<a class="btn sm" href="./staff.html">✂ {T.staffTitle}</a>}>
       <div class="tabs" role="tablist">
@@ -55,6 +56,7 @@ function Settings({ db, me }: { db: SupabaseClient; me: StaffMe }) {
           {tab === 'salon' && <SalonForm salon={salon} save={saveSalon} />}
           {tab === 'hours' && <HoursForm hours={salon.hours} save={(hours) => saveSalon({ hours })} />}
           {tab === 'services' && <Services db={db} />}
+          {tab === 'plans' && <Plans db={db} />}
           {tab === 'barbers' && <Barbers db={db} />}
           {tab === 'booking' && <Booking db={db} salon={salon} save={saveSalon} />}
         </div>
@@ -194,6 +196,89 @@ function ServiceEditor({ s, save, remove }: { s: ServiceRow; save: (s: ServiceRo
       <div class="row" style="margin-top:10px">
         <button class="btn primary sm" disabled={!ok}>{s.id ? T.save : T.add}</button>
         {s.id && <button type="button" class="btn sm danger" onClick={() => remove(s.id)}>{T.delete}</button>}
+      </div>
+    </form>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+function Plans({ db }: { db: SupabaseClient }) {
+  const T = t()
+  const [rows, setRows] = useState<PlanRow[] | null>(null)
+  const [services, setServices] = useState<ServiceRow[]>([])
+  const load = useCallback(async () => {
+    const [p, s] = await Promise.all([
+      db.from('plans').select(PLAN_COLS).order('sort').order('price'),
+      db.from('services').select(SERVICE_COLS).order('sort'),
+    ])
+    setRows((p.data as PlanRow[]) ?? [])
+    setServices((s.data as ServiceRow[]) ?? [])
+  }, [db])
+  useEffect(() => void load(), [load])
+
+  async function save(p: PlanRow) {
+    const body = {
+      name_ar: p.name_ar.trim(), name_fi: p.name_fi.trim(), name_en: p.name_en.trim(), period: p.period,
+      visits_per_month: p.visits_per_month && p.visits_per_month > 0 ? Math.min(31, Math.round(p.visits_per_month)) : null,
+      price: Math.round(p.price * 100) / 100, service_ids: p.service_ids, active: p.active, sort: p.sort,
+    }
+    const { error } = p.id ? await db.from('plans').update(body).eq('id', p.id) : await db.from('plans').insert(body)
+    if (error) return toast(T.err.network)
+    toast('✓ ' + T.saved)
+    await load()
+  }
+  async function remove(id: string) {
+    if (!confirm(T.deleteAsk)) return
+    const { error } = await db.from('plans').delete().eq('id', id)
+    if (error) return toast(error.code === '23503' ? T.inUse : T.err.network)
+    await load()
+  }
+  if (!rows) return <Spinner />
+  const blank: PlanRow = { id: '', name_ar: '', name_fi: '', name_en: '', period: 'month', visits_per_month: 2, price: 45, service_ids: [], active: true, sort: rows.length + 1 }
+  return <div class="stack">{[...rows, blank].map((p) => <PlanEditor key={p.id || 'new'} p={p} services={services} save={save} remove={remove} />)}</div>
+}
+
+function PlanEditor({ p, services, save, remove }: { p: PlanRow; services: ServiceRow[]; save: (p: PlanRow) => Promise<void>; remove: (id: string) => Promise<void> }) {
+  const T = t()
+  const [f, setF] = useState(p)
+  useEffect(() => setF(p), [p])
+  const set = <K extends keyof PlanRow>(k: K, v: PlanRow[K]) => setF({ ...f, [k]: v })
+  const toggle = (id: string) => set('service_ids', f.service_ids.includes(id) ? f.service_ids.filter((x) => x !== id) : [...f.service_ids, id])
+  const ok = (f.name_ar.trim() || f.name_fi.trim() || f.name_en.trim()) && f.price >= 0
+  return (
+    <form class="card stack" onSubmit={async (e) => { e.preventDefault(); if (!ok) return; await save(f); if (!p.id) setF(p) }}>
+      {!p.id && <h3>+ {T.add}</h3>}
+      <div class="grid2">
+        <label class="field"><span>{T.nameAr}</span><input dir="rtl" maxLength={60} value={f.name_ar} onInput={(e) => set('name_ar', e.currentTarget.value)} /></label>
+        <label class="field"><span>{T.nameFi}</span><input dir="ltr" maxLength={60} value={f.name_fi} onInput={(e) => set('name_fi', e.currentTarget.value)} /></label>
+        <label class="field"><span>{T.nameEn}</span><input dir="ltr" maxLength={60} value={f.name_en} onInput={(e) => set('name_en', e.currentTarget.value)} /></label>
+        <label class="field"><span>{T.planPeriod}</span>
+          <select value={f.period} onChange={(e) => set('period', e.currentTarget.value as 'month' | 'year')}>
+            <option value="month">{T.monthly}</option><option value="year">{T.yearly}</option>
+          </select>
+        </label>
+        <label class="field"><span>{T.visitsField}</span>
+          <input type="number" min={1} max={31} class="ltr" value={f.visits_per_month ?? ''}
+            onInput={(e) => set('visits_per_month', e.currentTarget.value === '' ? null : Number(e.currentTarget.value))} />
+        </label>
+        <label class="field"><span>{T.price} ({f.period === 'year' ? T.perYear : T.perMonth})</span>
+          <input type="number" min={0} step={1} class="ltr" value={f.price} onInput={(e) => set('price', Number(e.currentTarget.value))} />
+        </label>
+      </div>
+      <div>
+        <div class="small muted" style="margin-bottom:6px">{T.covered}</div>
+        <div class="chips">
+          {services.map((s) => (
+            <button type="button" class="chip" key={s.id} aria-pressed={f.service_ids.includes(s.id)} onClick={() => toggle(s.id)}>
+              {s.name_ar || s.name_fi} · {eur(s.price)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" checked={f.active} onChange={(e) => set('active', e.currentTarget.checked)} /><span>{T.active}</span></label>
+      <div class="row">
+        <button class="btn primary sm" disabled={!ok}>{p.id ? T.save : T.add}</button>
+        {p.id && <button type="button" class="btn sm danger" onClick={() => remove(p.id)}>{T.delete}</button>}
       </div>
     </form>
   )

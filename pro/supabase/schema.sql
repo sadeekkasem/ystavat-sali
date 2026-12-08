@@ -84,7 +84,8 @@ create table public.tickets (
   started_at    timestamptz,
   ended_at      timestamptz,
   served_by     uuid references public.barbers(id) on delete set null,
-  pay           text check (pay in ('card','cash')),
+  pay           text check (pay in ('card','cash','sub')),
+  sub_id        uuid,
   price         numeric(8,2),
   appt_id       uuid,
   token         text not null unique default replace(gen_random_uuid()::text, '-', ''),
@@ -115,6 +116,47 @@ create table public.appointments (
   constraint appointments_no_overlap exclude using gist (barber_id with =, span with &&) where (status in ('booked','queued'))
 );
 create index appointments_day_idx on public.appointments (day, status);
+
+-- customer packages: monthly or yearly, a number of visits per month (null = once a day max)
+create table public.plans (
+  id               uuid primary key default gen_random_uuid(),
+  name_ar          text not null check (char_length(name_ar) between 1 and 60),
+  name_fi          text not null default '' check (char_length(name_fi) <= 60),
+  name_en          text not null default '' check (char_length(name_en) <= 60),
+  period           text not null default 'month' check (period in ('month','year')),
+  visits_per_month int check (visits_per_month is null or visits_per_month between 1 and 31),
+  price            numeric(8,2) not null check (price between 0 and 100000),
+  service_ids      uuid[] not null default '{}',   -- empty = every service
+  active           boolean not null default true,
+  sort             int not null default 0
+);
+
+create table public.subscriptions (
+  id            uuid primary key default gen_random_uuid(),
+  plan_id       uuid not null references public.plans(id),
+  code          text not null unique check (code ~ '^[A-Z2-9]{6}$'),
+  token         text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  customer_name text not null check (char_length(customer_name) between 1 and 60),
+  phone         text check (phone is null or phone ~ '^[+0-9 ()-]{0,25}$'),
+  start_date    date not null,
+  end_date      date not null check (end_date >= start_date),
+  price         numeric(8,2) not null,
+  pay           text not null check (pay in ('card','cash')),
+  status        text not null default 'active' check (status in ('active','cancelled')),
+  sold_by       uuid references public.barbers(id) on delete set null,
+  consent_at    timestamptz not null,
+  created_at    timestamptz not null default now()
+);
+create index subscriptions_created_idx on public.subscriptions (created_at);
+
+create table public.sub_uses (
+  id              uuid primary key default gen_random_uuid(),
+  subscription_id uuid not null references public.subscriptions(id) on delete cascade,
+  ticket_id       uuid references public.tickets(id) on delete set null,
+  day             date not null,
+  unique (subscription_id, day)                    -- at most one visit per day
+);
+alter table public.tickets add constraint tickets_sub_fk foreign key (sub_id) references public.subscriptions(id) on delete set null;
 
 -- ---------------------------------------------------------------------
 -- Role helpers (SECURITY DEFINER so policies can call them without
@@ -149,6 +191,9 @@ alter table public.services     enable row level security;
 alter table public.barbers      enable row level security;
 alter table public.tickets      enable row level security;
 alter table public.appointments enable row level security;
+alter table public.plans         enable row level security;
+alter table public.subscriptions enable row level security;
+alter table public.sub_uses      enable row level security;
 
 create policy salon_staff_read   on public.salon for select to authenticated using (public.is_staff());
 create policy salon_owner_write  on public.salon for update to authenticated using (public.is_owner()) with check (public.is_owner());
@@ -170,7 +215,15 @@ create policy tickets_staff_read on public.tickets for select to authenticated u
 create policy appts_staff_read on public.appointments for select to authenticated using (
   public.is_owner() or barber_id = public.my_barber()
 );
--- no insert/update/delete policies on tickets/appointments: only the functions below write them.
+create policy plans_read      on public.plans for select to anon, authenticated using (active or public.is_staff());
+create policy plans_owner_ins on public.plans for insert to authenticated with check (public.is_owner());
+create policy plans_owner_upd on public.plans for update to authenticated using (public.is_owner()) with check (public.is_owner());
+create policy plans_owner_del on public.plans for delete to authenticated using (public.is_owner());
+create policy subs_staff_read on public.subscriptions for select to authenticated using (
+  public.is_owner() or (public.my_barber() is not null and sold_by = public.my_barber())
+);
+create policy sub_uses_owner_read on public.sub_uses for select to authenticated using (public.is_owner());
+-- no insert/update/delete policies on tickets/appointments/subscriptions: only the functions below write them.
 
 -- owner_user and shop_code can only change through the dedicated functions
 create function public.salon_guard() returns trigger
@@ -230,6 +283,7 @@ begin
   -- data minimisation: phone numbers are erased 30 days after the visit
   update tickets set phone = null where phone is not null and day < d - 30;
   update appointments set phone = null where phone is not null and day < d - 30;
+  update subscriptions set phone = null where phone is not null and end_date < d - 30;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -245,7 +299,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
     'services', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'ar', name_ar, 'fi', name_fi, 'en', name_en, 'minutes', minutes, 'price', price) order by sort, name_ar)
                           from services where active), '[]'),
     'barbers', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'on_duty', on_duty) order by sort, created_at)
-                          from barbers where active), '[]'))
+                          from barbers where active), '[]'),
+    'plans', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'ar', name_ar, 'fi', name_fi, 'en', name_en, 'period', period,
+                         'visits', visits_per_month, 'price', price, 'services', service_ids) order by sort, price)
+                       from plans where active), '[]'))
   from salon s where s.id = 1;
 $$;
 
@@ -469,7 +526,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform public._can_act(p_barber);
   if p_pay not in ('card','cash') then raise exception 'bad_pay'; end if;
-  update tickets set pay = p_pay where id = (select current_ticket from barbers where id = p_barber);
+  update tickets set pay = p_pay, sub_id = null where id = (select current_ticket from barbers where id = p_barber);
 end $$;
 
 -- finish the current customer (if any) and call the next one for this chair
@@ -490,6 +547,9 @@ begin
       else
         update tickets set status = 'done', ended_at = now(), pay = coalesce(pay, 'card'),
                price = (select price from services where id = cur.service_id) where id = cur.id;
+        if cur.sub_id is not null then
+          insert into sub_uses (subscription_id, ticket_id, day) values (cur.sub_id, cur.id, d) on conflict do nothing;
+        end if;
         ratio := extract(epoch from (now() - cur.started_at)) / 60.0 / greatest(cur.minutes, 1);
         update barbers set speed = least(2, greatest(0.5, round((speed * 0.7 + ratio * 0.3)::numeric, 2))) where id = b.id;
       end if;
@@ -601,18 +661,124 @@ begin
   update salon set owner_user = uid where id = 1;
 end $$;
 
+
+-- ---------------------------------------------------------------------
+-- Customer packages (subscriptions). Sold and used only by staff, in the salon.
+-- ---------------------------------------------------------------------
+-- usage in the current monthly window (windows start on the purchase day each month)
+create function public._sub_state(p_sub uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare sb subscriptions; pl plans; d date; m int; w date; used int;
+begin
+  select * into sb from subscriptions where id = p_sub;
+  if not found then return null; end if;
+  select * into pl from plans where id = sb.plan_id;
+  d := public.salon_now()::date;
+  m := greatest(0, (extract(year from age(d, sb.start_date)) * 12 + extract(month from age(d, sb.start_date)))::int);
+  w := (sb.start_date + make_interval(months => m))::date;
+  select count(*) into used from sub_uses where subscription_id = sb.id and day >= w;
+  return jsonb_build_object(
+    'valid', sb.status = 'active' and d between sb.start_date and sb.end_date,
+    'used', used, 'limit', pl.visits_per_month,
+    'remaining', case when pl.visits_per_month is null then null else greatest(0, pl.visits_per_month - used) end,
+    'used_today', exists (select 1 from sub_uses where subscription_id = sb.id and day = d),
+    'window_start', w, 'window_end', (w + interval '1 month' - interval '1 day')::date);
+end $$;
+
+create function public.staff_sell_sub(p_plan uuid, p_name text, p_phone text, p_pay text, p_consent boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare pl plans; d date; c text; sb subscriptions; alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int;
+begin
+  if not coalesce(public.is_staff(), false) then raise exception 'forbidden'; end if;
+  if p_consent is distinct from true then raise exception 'consent_required'; end if;
+  if p_pay not in ('card','cash') then raise exception 'bad_pay'; end if;
+  select * into pl from plans where id = p_plan and active;
+  if not found then raise exception 'bad_plan'; end if;
+  d := public.salon_now()::date;
+  loop
+    c := '';
+    for i in 1..6 loop c := c || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1); end loop;
+    exit when not exists (select 1 from subscriptions where code = c);
+  end loop;
+  insert into subscriptions (plan_id, code, customer_name, phone, start_date, end_date, price, pay, sold_by, consent_at)
+  values (pl.id, c, public._valid_name(p_name), public._valid_phone(p_phone), d,
+          (d + case when pl.period = 'year' then interval '1 year' else interval '1 month' end - interval '1 day')::date,
+          pl.price, p_pay, public.my_barber(), now())
+  returning * into sb;
+  return jsonb_build_object('code', sb.code, 'token', sb.token, 'end_date', sb.end_date);
+end $$;
+
+-- look up a package by its member code (no phone number is returned)
+create function public.staff_find_sub(p_code text) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare sb subscriptions;
+begin
+  if not coalesce(public.is_staff(), false) then raise exception 'forbidden'; end if;
+  select * into sb from subscriptions where code = upper(btrim(coalesce(p_code, '')));
+  if not found then raise exception 'sub_not_found'; end if;
+  return jsonb_build_object('id', sb.id, 'code', sb.code, 'name', sb.customer_name, 'plan', sb.plan_id,
+    'start_date', sb.start_date, 'end_date', sb.end_date, 'status', sb.status) || public._sub_state(sb.id);
+end $$;
+
+-- mark the customer in this chair as a package visit (p_code null = remove the mark)
+create function public.staff_set_sub(p_barber uuid, p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare k tickets; sb subscriptions; pl plans; st jsonb;
+begin
+  perform public._can_act(p_barber);
+  select t.* into k from tickets t join barbers b on b.current_ticket = t.id where b.id = p_barber and t.status = 'serving' for update of t;
+  if not found then raise exception 'no_customer'; end if;
+  if p_code is null or btrim(p_code) = '' then
+    update tickets set sub_id = null, pay = null where id = k.id;
+    return null;
+  end if;
+  select * into sb from subscriptions where code = upper(btrim(p_code)) for update;
+  if not found then raise exception 'sub_not_found'; end if;
+  st := public._sub_state(sb.id);
+  if not (st ->> 'valid')::boolean then raise exception 'sub_expired'; end if;
+  select * into pl from plans where id = sb.plan_id;
+  if cardinality(pl.service_ids) > 0 and not (k.service_id = any(pl.service_ids)) then raise exception 'sub_service'; end if;
+  if (st ->> 'used_today')::boolean then raise exception 'sub_today'; end if;
+  if (st ->> 'remaining') is not null and (st ->> 'remaining')::int <= 0 then raise exception 'sub_limit'; end if;
+  if exists (select 1 from tickets where sub_id = sb.id and status = 'serving' and id <> k.id) then raise exception 'sub_today'; end if;
+  update tickets set sub_id = sb.id, pay = 'sub' where id = k.id;
+  return jsonb_build_object('name', sb.customer_name) || st;
+end $$;
+
+create function public.owner_cancel_sub(p_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not coalesce(public.is_owner(), false) then raise exception 'forbidden'; end if;
+  update subscriptions set status = 'cancelled' where id = p_id;
+end $$;
+
+-- the customer's own package page (secret link); never returns the phone number
+create function public.my_subscription(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare sb subscriptions; pl plans;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{32}$' then return null; end if;
+  select * into sb from subscriptions where token = p_token;
+  if not found then return null; end if;
+  select * into pl from plans where id = sb.plan_id;
+  return jsonb_build_object('code', sb.code, 'name', sb.customer_name, 'start_date', sb.start_date, 'end_date', sb.end_date,
+    'status', sb.status, 'plan', jsonb_build_object('ar', pl.name_ar, 'fi', pl.name_fi, 'en', pl.name_en, 'period', pl.period,
+    'visits', pl.visits_per_month)) || public._sub_state(sb.id);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- Privileges: deny by default, then open exactly what is needed
 -- ---------------------------------------------------------------------
 revoke all on all tables    in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 
-grant select on public.services to anon, authenticated;
+grant select on public.services, public.plans to anon, authenticated;
+grant select on public.subscriptions, public.sub_uses to authenticated;
 grant select on public.barbers, public.tickets, public.appointments to authenticated;
 -- salon: every column except the secret in-shop QR code (shop_code) and owner_user
 grant select (id, name, owner_name, address, city, phone, email, instagram, welcome, logo, timezone, hours,
               booking_mode, remote_limit, auto_call, book_days, updated_at) on public.salon to authenticated;
-grant insert, update, delete on public.services, public.barbers to authenticated;
+grant insert, update, delete on public.services, public.barbers, public.plans to authenticated;
 grant update (name, owner_name, address, city, phone, email, instagram, welcome, logo, timezone, hours,
               booking_mode, remote_limit, auto_call, book_days) on public.salon to authenticated;
 
@@ -620,11 +786,13 @@ grant execute on function public.is_owner(), public.my_barber(), public.is_staff
 grant execute on function public.public_salon(), public.public_queue(), public.public_slots(date, uuid, uuid),
   public.book_appointment(date, text, uuid, uuid, text, text, text, boolean),
   public.join_queue(uuid, uuid, text, text, text, boolean, text),
-  public.my_visit(text), public.cancel_visit(text), public.postpone_visit(text) to anon, authenticated;
+  public.my_visit(text), public.cancel_visit(text), public.postpone_visit(text), public.my_subscription(text) to anon, authenticated;
 grant execute on function public.staff_me(), public.staff_set_duty(uuid, boolean), public.staff_set_pay(uuid, text),
   public.staff_next(uuid, boolean), public.staff_add_walkin(text, uuid, uuid), public.staff_move(uuid, boolean),
   public.staff_cancel(uuid), public.staff_cancel_appointment(uuid), public.owner_link_barber(uuid, text),
-  public.owner_linked_emails(), public.owner_new_shop_code() to authenticated;
+  public.owner_linked_emails(), public.owner_new_shop_code(),
+  public.staff_sell_sub(uuid, text, text, text, boolean), public.staff_find_sub(text), public.staff_set_sub(uuid, text),
+  public.owner_cancel_sub(uuid) to authenticated;
 -- public._tick, _valid_*, _can_act, set_owner, salon_guard: no grants (internal / installer only)
 -- the shop QR code is readable only by the owner
 create function public.owner_shop_code() returns text
@@ -635,3 +803,23 @@ grant execute on function public.owner_shop_code() to authenticated;
 
 -- new functions created later in this schema are not executable by default
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Demo data: a ready price list and packages. The owner edits, adds or
+-- deletes them from the Settings page.
+-- ---------------------------------------------------------------------
+insert into public.services (name_ar, name_fi, name_en, minutes, price, sort) values
+  ('قص شعر',            'Hiustenleikkaus',          'Haircut',               30, 25, 1),
+  ('قص شعر + لحية',      'Hiukset + parta',          'Haircut + beard',       45, 35, 2),
+  ('تحديد لحية',         'Parran muotoilu',          'Beard trim',            20, 15, 3),
+  ('حلاقة بالموس',       'Partaveitsiajo',           'Hot towel shave',       30, 25, 4),
+  ('قص أطفال (تحت 12)',   'Lasten leikkaus (alle 12)', 'Kids cut (under 12)',  25, 18, 5),
+  ('صبغة شعر',           'Hiusten värjäys',          'Hair colour',           60, 45, 6),
+  ('صبغة لحية',          'Parran värjäys',           'Beard colour',          20, 15, 7),
+  ('غسيل وتصفيف',        'Pesu ja muotoilu',         'Wash & style',          20, 12, 8),
+  ('تنظيف بشرة',         'Kasvohoito',               'Facial',                30, 30, 9),
+  ('إزالة شعر بالخيط',   'Lankaepilointi',           'Threading',             10, 10, 10);
+insert into public.plans (name_ar, name_fi, name_en, period, visits_per_month, price, service_ids, sort) values
+  ('باقة شهرية – قصتان',      'Kuukausi – 2 leikkausta',  'Monthly – 2 cuts',      'month', 2,    45,  (select array_agg(id) from public.services where sort in (1,3)), 1),
+  ('باقة شهرية – 4 زيارات',    'Kuukausi – 4 käyntiä',     'Monthly – 4 visits',    'month', 4,    85,  (select array_agg(id) from public.services where sort in (1,2,3)), 2),
+  ('باقة سنوية – قصتان شهرياً', 'Vuosi – 2 leikkausta/kk',  'Yearly – 2 cuts/month', 'year',  2,    480, (select array_agg(id) from public.services where sort in (1,3)), 3);

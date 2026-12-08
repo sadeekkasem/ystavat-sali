@@ -37,6 +37,7 @@ export async function getClient(): Promise<SupabaseClient | null> {
 export const ERROR_CODES = [
   'consent_required', 'bad_name', 'bad_phone', 'slot_taken', 'busy', 'too_many', 'closed', 'shop_only',
   'remote_full', 'already_in_queue', 'bad_service', 'bad_barber', 'forbidden', 'no_such_user', 'bad_pay',
+  'bad_plan', 'sub_not_found', 'sub_expired', 'sub_service', 'sub_today', 'sub_limit', 'no_customer',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number] | 'network'
 

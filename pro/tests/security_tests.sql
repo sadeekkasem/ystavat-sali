@@ -27,6 +27,7 @@ declare n bigint; begin execute 'select count(*) from (' || q || ') z' into n; r
 grant execute on all functions in schema test to anon, authenticated;
 
 -- ---------- fixture (as postgres) ----------
+delete from plans; delete from services;   -- start from an empty price list (schema ships demo data)
 insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-0000000000a1','owner@x.fi'),
  ('00000000-0000-0000-0000-0000000000b1','b1@x.fi'),
@@ -187,12 +188,87 @@ select public._tick();
 select test.ok((select status from tickets where customer_name = 'InShopNow') = 'serving', 'auto-call calls an in-shop customer to a free chair');
 update salon set auto_call = false;
 
+
+-- =====================================================================
+-- 6. Customer packages (subscriptions)
+-- =====================================================================
+insert into plans (id, name_ar, period, visits_per_month, price, service_ids) values
+ ('00000000-0000-0000-0000-0000000000e1', 'شهرية قصتان', 'month', 2, 45, array['00000000-0000-0000-0000-00000000005a'::uuid]),
+ ('00000000-0000-0000-0000-0000000000e2', 'مخفية', 'month', 2, 45, '{}');
+update plans set active = false where id = '00000000-0000-0000-0000-0000000000e2';
+update barbers set current_ticket = null; update tickets set status = 'done' where status in ('waiting','serving');
+
+set role anon; set request.jwt.claim.sub = '';
+select test.ok(test.cnt('select * from public.plans') = 1, 'anon sees only active packages');
+select test.expect_error('select * from public.subscriptions', 'permission denied', 'anon cannot read subscriptions');
+select test.expect_error('select * from public.sub_uses', 'permission denied', 'anon cannot read package usage');
+select test.expect_error($q$select public.staff_sell_sub('00000000-0000-0000-0000-0000000000e1','X','040','cash',true)$q$, 'permission denied', 'anon cannot sell a package');
+select test.expect_error($q$select public.staff_find_sub('AAAAAA')$q$, 'permission denied', 'anon cannot look up member codes');
+select test.expect_error($q$insert into public.plans (name_ar, price) values ('free', 0)$q$, 'permission denied', 'anon cannot create packages');
+select test.ok(public.my_subscription('zzz') is null, 'bad package token returns nothing');
+
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.expect_error($q$select public.staff_sell_sub('00000000-0000-0000-0000-0000000000e1','X','040','cash',true)$q$, 'forbidden', 'stranger cannot sell a package');
+select test.expect_error($q$select public.staff_find_sub('AAAAAA')$q$, 'forbidden', 'stranger cannot look up member codes');
+select test.ok(test.cnt('select * from public.subscriptions') = 0, 'stranger sees no subscriptions');
+
+-- barber one sells a package
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.expect_error($q$select public.staff_sell_sub('00000000-0000-0000-0000-0000000000e1','Pekka','040','cash',false)$q$, 'consent_required', 'selling needs customer consent');
+select test.expect_error($q$select public.staff_sell_sub('00000000-0000-0000-0000-0000000000e2','Pekka','040','cash',true)$q$, 'bad_plan', 'inactive package cannot be sold');
+update public.plans set price = 0;
+reset role; select test.ok((select min(price) from plans) = 45, 'barber cannot change package prices');
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+create temp table sold as select public.staff_sell_sub('00000000-0000-0000-0000-0000000000e1','Pekka','0401234567','cash',true) j;
+select test.ok((select j->>'code' from sold) ~ '^[A-Z2-9]{6}$', 'package gets a member code');
+select test.ok(not (public.staff_find_sub((select j->>'code' from sold)) ? 'phone'), 'code lookup never returns the phone');
+select test.expect_error($q$update public.subscriptions set end_date = '2099-01-01'$q$, 'permission denied', 'barber cannot extend a package');
+-- use it on his chair
+select public.staff_add_walkin('Pekka', '00000000-0000-0000-0000-00000000005a', '00000000-0000-0000-0000-0000000000f1');
+select public.staff_next('00000000-0000-0000-0000-0000000000f1');
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f2', (select j->>'code' from sold))$q$, 'forbidden', 'barber cannot mark another chair');
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', 'ZZZZZZ')$q$, 'sub_not_found', 'unknown code is rejected');
+select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', (select j->>'code' from sold));
+select public.staff_next('00000000-0000-0000-0000-0000000000f1');
+reset role;
+select test.ok((select pay from tickets where customer_name = 'Pekka') = 'sub', 'package visit is recorded as package payment');
+select test.ok((select count(*) from sub_uses) = 1, 'package visit is counted');
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select public.staff_add_walkin('Pekka', '00000000-0000-0000-0000-00000000005a', '00000000-0000-0000-0000-0000000000f1');
+select public.staff_next('00000000-0000-0000-0000-0000000000f1');
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', (select j->>'code' from sold))$q$, 'sub_today', 'a package can be used once per day');
+reset role; delete from sub_uses; update subscriptions set start_date = salon_now()::date - 5; insert into sub_uses (subscription_id, day) select id, salon_now()::date - 1 from subscriptions; insert into sub_uses (subscription_id, day) select id, salon_now()::date - 2 from subscriptions;
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', (select j->>'code' from sold))$q$, 'sub_limit', 'monthly visit limit is enforced');
+reset role; delete from sub_uses; update tickets set service_id = '00000000-0000-0000-0000-00000000005b' where status = 'serving';
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', (select j->>'code' from sold))$q$, 'sub_service', 'package covers only its services');
+reset role; update tickets set service_id = '00000000-0000-0000-0000-00000000005a' where status = 'serving'; update subscriptions set end_date = salon_now()::date - 1, start_date = salon_now()::date - 40;
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.expect_error($q$select public.staff_set_sub('00000000-0000-0000-0000-0000000000f1', (select j->>'code' from sold))$q$, 'sub_expired', 'expired package is rejected');
+select test.expect_error($q$select public.owner_cancel_sub((select id from subscriptions limit 1))$q$, 'forbidden', 'barber cannot cancel a package');
+-- barber two cannot see barber one's sale
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b2';
+select test.ok(test.cnt('select * from public.subscriptions') = 0, 'barber sees only packages he sold');
+-- owner
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+select test.ok(test.cnt('select * from public.subscriptions') = 1, 'owner sees all packages');
+select public.owner_cancel_sub((select id from subscriptions limit 1));
+select test.ok((select status from subscriptions limit 1) = 'cancelled', 'owner can cancel a package');
+reset role;
+select set_config('test.tok', (select token from subscriptions limit 1), false);
+set role anon; set request.jwt.claim.sub = '';
+select test.ok(not (public.my_subscription(current_setting('test.tok')) ? 'phone'), 'customer package page has no phone');
+select test.ok(public.my_subscription(current_setting('test.tok')) ->> 'status' = 'cancelled', 'customer sees package status');
+reset role;
+update barbers set current_ticket = null; update tickets set status = 'done' where status in ('waiting','serving');
+
 -- =====================================================================
 -- 5. Privilege audit: nothing internal is executable by API roles
 -- =====================================================================
 select test.ok(not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and p.proname in ('_tick','_valid_name','_valid_phone','_can_act','set_owner','salon_guard')
+  where n.nspname = 'public' and p.proname in ('_tick','_valid_name','_valid_phone','_can_act','set_owner','salon_guard','_sub_state')
     and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
 ), 'internal functions are not exposed');
 select test.ok(not exists (

@@ -29,6 +29,26 @@ export interface PublicSalon {
   today: string
   services: Service[]
   barbers: PublicBarber[]
+  plans: PublicPlan[]
+}
+
+export interface PublicPlan { id: string; ar: string; fi: string; en: string; period: 'month' | 'year'; visits: number | null; price: number; services: string[] }
+
+export interface SubState { valid: boolean; used: number; limit: number | null; remaining: number | null; used_today: boolean; window_start: string; window_end: string }
+
+export interface MySub extends SubState {
+  code: string; name: string; start_date: string; end_date: string; status: 'active' | 'cancelled'
+  plan: { ar: string; fi: string; en: string; period: 'month' | 'year'; visits: number | null }
+}
+
+export interface PlanRow {
+  id: string; name_ar: string; name_fi: string; name_en: string; period: 'month' | 'year'
+  visits_per_month: number | null; price: number; service_ids: string[]; active: boolean; sort: number
+}
+
+export interface SubRow {
+  id: string; plan_id: string; code: string; token: string; customer_name: string; phone: string | null
+  start_date: string; end_date: string; price: number; pay: 'card' | 'cash'; status: 'active' | 'cancelled'; sold_by: string | null; created_at: string
 }
 
 export interface QueueWaiting { num: number; minutes: number; barber: string | null; source: string }
@@ -130,8 +150,9 @@ export interface TicketRow {
   started_at: string | null
   ended_at: string | null
   served_by: string | null
-  pay: 'card' | 'cash' | null
+  pay: 'card' | 'cash' | 'sub' | null
   price: number | null
+  sub_id: string | null
 }
 
 export interface AppointmentRow {
